@@ -22,7 +22,7 @@ invite_url = ""
 enable_discord_command = true
 
 # Use compact embeds with an ephemeral details button instead of full inline cards.
-use_view_details_button = false
+use_view_details_button = true
 
 # Log concise item-card extraction diagnostics to the server log.
 debug_item_cards = false
@@ -35,13 +35,13 @@ debug_item_cards = false
 use_angle_bracket_chat_names = true
 
 # Group consecutive messages from one player within this many seconds (0-30).
-message_group_window_seconds = 3
+message_group_window_seconds = 0
 
 # Resolve individual Discord user mentions; mass mentions remain disabled.
 allow_user_mentions = true
 
 # Relay player join and leave messages.
-show_join_leave_messages = false
+show_join_leave_messages = true
 
 # Relay player death messages.
 show_death_messages = false
@@ -60,10 +60,10 @@ default_language = "en_us"
 enabled = true
 
 # Notify online operators and console about Discord relay disconnect and recovery transitions.
-announce_connection_status = false
+announce_connection_status = true
 
 # Maintain a rate-limited pinned online-player status message.
-enable_pinned_status = false
+enable_pinned_status = true
 
 # Optional footer text appended to Discord messages.
 footer_note = ""

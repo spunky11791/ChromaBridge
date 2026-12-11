@@ -23,10 +23,17 @@ import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.ServerChatEvent;
 import net.minecraftforge.fml.loading.FMLPaths;
 import net.minecraftforge.fml.common.Mod;
+import org.apache.logging.log4j.LogManager;
+import org.apache.logging.log4j.core.Filter;
+import org.apache.logging.log4j.core.LogEvent;
+import org.apache.logging.log4j.core.LoggerContext;
+import org.apache.logging.log4j.core.filter.AbstractFilter;
 
 @Mod("chromabridge")
 public final class ChromaBridgeForge {
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
+    private static final String SCREEN_DIST_MESSAGE =
+        "Attempted to load class net/minecraft/client/gui/screens/Screen for invalid dist DEDICATED_SERVER";
     private final BridgeConfigStore configStore = new BridgeConfigStore(
         FMLPaths.CONFIGDIR.get().resolve("chromabridge.toml")
     );
@@ -35,6 +42,7 @@ public final class ChromaBridgeForge {
     private final java.util.concurrent.atomic.AtomicInteger unmatchedLogs = new java.util.concurrent.atomic.AtomicInteger();
 
     public ChromaBridgeForge() {
+        installScreenDistFilter();
         try {
             runtime.reload();
         } catch (IOException exception) {
@@ -50,6 +58,21 @@ public final class ChromaBridgeForge {
         MinecraftForge.EVENT_BUS.addListener(this::onLivingDeath);
         MinecraftForge.EVENT_BUS.addListener(this::onAdvancement);
         LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Forge 1.18.2");
+    }
+
+    private static void installScreenDistFilter() {
+        LoggerContext context = (LoggerContext) LogManager.getContext(false);
+        context.getConfiguration().addFilter(new AbstractFilter() {
+            @Override
+            public Filter.Result filter(LogEvent event) {
+                if (event != null && event.getMessage() != null
+                    && event.getMessage().getFormattedMessage().contains(SCREEN_DIST_MESSAGE)) {
+                    return Filter.Result.DENY;
+                }
+                return Filter.Result.NEUTRAL;
+            }
+        });
+        context.updateLoggers();
     }
 
     private void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {

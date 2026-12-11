@@ -22,8 +22,8 @@ public record BridgeConfig(
 ) {
     public static BridgeConfig defaults() {
         return new BridgeConfig(
-            "", "", "", "", true, "en_us", 3, true, false,
-            true, false, false, false, false, false, false, "", true
+            "", "", "", "", true, "en_us", 0, true, true,
+            true, true, true, true, false, false, false, "", true
         );
     }
 

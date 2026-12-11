@@ -138,10 +138,10 @@ public final class BridgeConfigStore {
         }
         StringWriter serialized = new StringWriter();
         new TomlWriter().write(document, serialized);
-        Files.writeString(path, formatDocument(serialized.toString()), StandardCharsets.UTF_8);
+        Files.writeString(path, canonicalSectionBody(serialized.toString()), StandardCharsets.UTF_8);
     }
 
-    private static String formatDocument(String serialized) {
+    private static String canonicalSectionBody(String serialized) {
         List<SettingBlock> settings = new ArrayList<>();
         List<String> pendingComments = new ArrayList<>();
         List<String> passthrough = new ArrayList<>();

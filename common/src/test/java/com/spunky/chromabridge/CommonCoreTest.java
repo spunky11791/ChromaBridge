@@ -230,6 +230,11 @@ final class CommonCoreTest {
         assertTrue(generated.contains("bot_token = \"\""));
         assertTrue(generated.contains("invite_url = \"\""));
         assertTrue(generated.contains("enable_discord_command = true"));
+        assertTrue(generated.contains("use_view_details_button = true"));
+        assertTrue(generated.contains("message_group_window_seconds = 0"));
+        assertTrue(generated.contains("show_join_leave_messages = true"));
+        assertTrue(generated.contains("announce_connection_status = true"));
+        assertTrue(generated.contains("enable_pinned_status = true"));
 
         store.setEnabled(false);
         String persisted = Files.readString(configPath);
@@ -237,6 +242,29 @@ final class CommonCoreTest {
         assertTrue(persisted.contains("enabled = false"));
         assertEquals(defaults.withEnabled(false), new BridgeConfigStore(configPath).load());
         assertReadableConfigLayout(Files.readString(configPath));
+    }
+
+    @Test
+    void canonicalConfigFormattingPreservesPopulatedSecretAndInviteValues(@TempDir Path temporaryDirectory)
+        throws Exception {
+        Path configPath = temporaryDirectory.resolve("chromabridge.toml");
+        Files.writeString(configPath, "bot_token = \"test-token\"\nchannel_id = \"123456789012345678\"\n"
+            + "webhook_url = \"https://example.test/webhook\"\ninvite_url = \"https://example.test/invite\"\n");
+
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+        BridgeConfig loaded = store.load();
+        assertEquals("test-token", loaded.botToken());
+        assertEquals("123456789012345678", loaded.channelId());
+        assertEquals("https://example.test/webhook", loaded.webhookUrl());
+        assertEquals("https://example.test/invite", loaded.inviteUrl());
+
+        store.setEnabled(false);
+        String saved = Files.readString(configPath);
+        assertReadableConfigLayout(saved);
+        assertTrue(saved.contains("bot_token = \"test-token\""));
+        assertTrue(saved.contains("channel_id = \"123456789012345678\""));
+        assertTrue(saved.contains("webhook_url = \"https://example.test/webhook\""));
+        assertTrue(saved.contains("invite_url = \"https://example.test/invite\""));
     }
 
     private static void assertReadableConfigLayout(String toml) {
@@ -329,11 +357,11 @@ final class CommonCoreTest {
     }
 
     @Test
-    void connectionNoticesDefaultOffAndPersistFalse(@TempDir Path temporaryDirectory) throws Exception {
+    void connectionNoticesDefaultOnAndPersistTrue(@TempDir Path temporaryDirectory) throws Exception {
         Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
         BridgeConfig config = new BridgeConfigStore(configPath).load();
-        assertFalse(config.announceConnectionStatus());
-        assertTrue(Files.readString(configPath).contains("announce_connection_status = false"));
+        assertTrue(config.announceConnectionStatus());
+        assertTrue(Files.readString(configPath).contains("announce_connection_status = true"));
     }
 
     @Test
