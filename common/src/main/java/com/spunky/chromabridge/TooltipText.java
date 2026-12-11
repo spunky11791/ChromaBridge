@@ -13,8 +13,8 @@ public final class TooltipText {
         }
     }
     private static final String ANSI_RESET = "\u001b[0m";
-    private static final Pattern VAULT_ATTRIBUTE_KEY = Pattern.compile(
-        "the_vault\\.gear_attribute\\.[A-Za-z0-9_-]+(?:\\.[A-Za-z0-9_-]+)*");
+    private static final Pattern RAW_TRANSLATION_KEY = Pattern.compile(
+        "(?<![A-Za-z0-9_])(?:[a-z0-9_-]+:[a-z0-9_./-]+|(?:[a-z0-9_-]+\\.){2,}[a-z0-9_-]+)(?![A-Za-z0-9_])");
 
     private TooltipText() {
     }
@@ -25,7 +25,7 @@ public final class TooltipText {
             if (text.length() > 0) {
                 text.append('\n');
             }
-            line.forEach(segment -> text.append(stripFormatting(humanizeVaultAttributeKeys(segment.text()))));
+            line.forEach(segment -> text.append(stripFormatting(humanizeTranslationKeys(segment.text()))));
         }
         return text.toString();
     }
@@ -55,7 +55,7 @@ public final class TooltipText {
     }
 
     private static void appendAnsi(StringBuilder output, Segment segment) {
-        String value = humanizeVaultAttributeKeys(segment.text());
+        String value = humanizeTranslationKeys(segment.text());
         int baseRgb = segment.rgb() < 0 ? 0xFFFFFF : segment.rgb();
         int activeRgb = baseRgb;
         output.append("\u001b[").append(AnsiText.colorCode(activeRgb)).append('m');
@@ -112,11 +112,26 @@ public final class TooltipText {
         return plain.toString();
     }
 
-    private static String humanizeVaultAttributeKeys(String value) {
-        Matcher matcher = VAULT_ATTRIBUTE_KEY.matcher(value);
+    private static String humanizeTranslationKeys(String value) {
+        Matcher matcher = RAW_TRANSLATION_KEY.matcher(value);
         StringBuffer result = new StringBuffer();
         while (matcher.find()) {
-            String suffix = matcher.group().substring("the_vault.gear_attribute.".length());
+            String key = matcher.group();
+            String suffix;
+            int namespaceSeparator = key.indexOf(':');
+            if (namespaceSeparator >= 0) {
+                suffix = key.substring(namespaceSeparator + 1);
+            } else {
+                String[] parts = key.split("\\.");
+                int firstPart = 1;
+                if (parts.length > 2 && parts[1].equals("gear_attribute")) {
+                    firstPart = 2;
+                }
+                suffix = String.join(".", java.util.Arrays.copyOfRange(parts, firstPart, parts.length));
+            }
+            if (suffix.contains("/")) {
+                suffix = suffix.substring(suffix.lastIndexOf('/') + 1);
+            }
             StringBuilder label = new StringBuilder();
             String previousWord = "";
             for (String part : suffix.split("[._-]+")) {

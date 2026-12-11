@@ -6,7 +6,7 @@
   "description": "A server-side Discord bridge with ANSI item cards.",
   "license": "MIT",
   "environment": "server",
-  "icon": "chromabridge.png",
+  "icon": "assets/chromabridge/icon.png",
   "mixins": [
     "chromabridge.mixins.json"
   ],

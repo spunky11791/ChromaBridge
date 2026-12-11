@@ -26,6 +26,8 @@ final class ItemInspector {
         if (net.neoforged.fml.ModList.get().isLoaded("apotheosis")) {
             lines = TooltipMerge.merge(lines, NativeChat.apotheosisAttributeLines(stack));
         }
+        lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.containerSummary(stack));
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
 

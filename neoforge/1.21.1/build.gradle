@@ -50,8 +50,8 @@ neoForge {
 }
 
 dependencies {
-    implementation('com.spunky.chromabridge:common:0.1.0') { transitive = false }
-    commonBundle('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+    implementation('com.spunky.chromabridge:common:1.0.0') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:1.0.0') { transitive = false }
 }
 
 def commonRuntimeDir = layout.buildDirectory.dir('generated/commonRuntime')

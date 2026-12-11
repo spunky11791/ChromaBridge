@@ -248,6 +248,65 @@ final class NativeChat {
         return lines;
     }
 
+    static List<List<TooltipText.Segment>> containerSummary(ItemStack stack) {
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        var container = stack.get(net.minecraft.core.component.DataComponents.CONTAINER);
+        if (container != null) {
+            appendContainerSummary(lines, "Container Contents", container.nonEmptyItems());
+        }
+        var bundle = stack.get(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS);
+        if (bundle != null) {
+            appendContainerSummary(lines, "Bundle Contents", bundle.items());
+        }
+        return List.copyOf(lines);
+    }
+
+    private static void appendContainerSummary(List<List<TooltipText.Segment>> lines, String label,
+                                               Iterable<ItemStack> contents) {
+        java.util.Map<String, String> names = new java.util.LinkedHashMap<>();
+        java.util.Map<String, Long> counts = new java.util.LinkedHashMap<>();
+        int scanned = 0;
+        for (ItemStack contained : contents) {
+            if (scanned++ >= 64) {
+                break;
+            }
+            if (contained.isEmpty()) {
+                continue;
+            }
+            String id = String.valueOf(BuiltInRegistries.ITEM.getKey(contained.getItem()));
+            String itemName = TooltipText.plain(List.of(List.of(
+                new TooltipText.Segment(contained.getHoverName().getString(), -1)))).strip();
+            if (itemName.isBlank()) {
+                itemName = id;
+            }
+            names.putIfAbsent(id, itemName.length() > 48 ? itemName.substring(0, 48) : itemName);
+            counts.merge(id, (long) contained.getCount(), Long::sum);
+        }
+        if (counts.isEmpty()) {
+            return;
+        }
+        StringBuilder summary = new StringBuilder();
+        int displayed = 0;
+        for (var entry : counts.entrySet()) {
+            if (displayed >= 6) {
+                summary.append(", …");
+                break;
+            }
+            String part = entry.getValue() + " × " + names.get(entry.getKey());
+            if (summary.length() + part.length() + (summary.isEmpty() ? 0 : 2) > 440) {
+                summary.append(", …");
+                break;
+            }
+            if (!summary.isEmpty()) {
+                summary.append(", ");
+            }
+            summary.append(part);
+            displayed++;
+        }
+        lines.add(List.of(new TooltipText.Segment(label + ": ", 0xAAAAAA),
+            new TooltipText.Segment(summary.toString(), 0xFFFFFF)));
+    }
+
     static List<List<TooltipText.Segment>> enchantments(ItemStack stack) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         for (var entry : EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet()) {

@@ -21,7 +21,7 @@ ChromaBridge connects a modded Minecraft server to one Discord text channel. It 
 
 The bot token and channel ID are required. `default_language` is used when the server cannot read a player's negotiated locale. Supported locale files are bundled for `en_us`, `es_es`, `es_mx`, `pt_br`, `fr_fr`, `de_de`, `it_it`, `ru_ru`, `uk_ua`, `pl_pl`, `tr_tr`, `ja_jp`, `ko_kr`, `zh_cn`, `zh_tw`, `nl_nl`, and `sv_se`.
 
-`announce_connection_status` defaults to `false`. When enabled, Discord relay disconnect/reconnect transitions are logged to the server console and sent in-game only to online operators (permission level 2); regular players do not receive them. `footer_note` is optional text appended to outbound Discord chat, event, status, item-card, and item-details messages. It is bounded to Discord's message/embed limits. Pinned player status is controlled by `enable_pinned_status` and is disabled by default; enabling it requires the bot's Manage Messages permission.
+`announce_connection_status` defaults to `true`. Discord relay disconnect/reconnect transitions are logged to the server console and sent in-game only to online operators (permission level 2); regular players do not receive them. `footer_note` is optional text appended to outbound Discord chat, event, status, item-card, and item-details messages. It is bounded to Discord's message/embed limits. Pinned player status is controlled by `enable_pinned_status` and is enabled by default; it requires the bot's Manage Messages permission.
 
 `invite_url` configures the public `/discord` command. `/discord` is enabled by default; set `enable_discord_command = false` to disable it if another mod or plugin owns that command name.
 

@@ -65,17 +65,19 @@ final class CommonCoreTest {
     }
 
     @Test
-    void tooltipRenderingHumanizesRawVaultAttributeKeysOnly() {
+    void tooltipRenderingHumanizesRawModdedTranslationKeys() {
         List<List<TooltipText.Segment>> lines = List.of(List.of(
             new TooltipText.Segment(
                 "+67% the_vault.gear_attribute.effect_avoidance.avoidance; "
-                    + "the_vault.gear_attribute.critical_chance",
+                    + "the_vault.gear_attribute.critical_chance; apotheosis:critical_damage; minecraft:custom_data",
                 0x55FFFF)));
 
-        assertEquals("+67% Effect Avoidance; Critical Chance", TooltipText.plain(lines));
+        assertEquals("+67% Effect Avoidance; Critical Chance; Critical Damage; Custom Data", TooltipText.plain(lines));
         String ansi = TooltipText.ansi(lines);
-        assertTrue(ansi.contains("\u001b[1;36m+67% Effect Avoidance; Critical Chance"));
+        assertTrue(ansi.contains("\u001b[1;36m+67% Effect Avoidance; Critical Chance; Critical Damage; Custom Data"));
         assertFalse(ansi.contains("the_vault.gear_attribute."));
+        assertFalse(ansi.contains("apotheosis:critical_damage"));
+        assertFalse(ansi.contains("minecraft:custom_data"));
     }
 
     @Test

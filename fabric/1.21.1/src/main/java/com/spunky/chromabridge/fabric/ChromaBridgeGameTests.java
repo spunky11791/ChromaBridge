@@ -214,6 +214,55 @@ public final class ChromaBridgeGameTests implements FabricGameTest {
     }
 
     @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void vanillaContainerAndBundleComponentsSummarizeContents(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        ItemStack shulker = new ItemStack(Items.SHULKER_BOX);
+        shulker.set(net.minecraft.core.component.DataComponents.CONTAINER,
+            net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(
+                new ItemStack(Items.DIAMOND, 3), new ItemStack(Items.DIAMOND, 2),
+                new ItemStack(Items.EMERALD))));
+        ItemStack bundle = new ItemStack(Items.BUNDLE);
+        bundle.set(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS,
+            new net.minecraft.world.item.component.BundleContents(List.of(new ItemStack(Items.AMETHYST_SHARD, 4))));
+
+        String shulkerText = com.spunky.chromabridge.TooltipText.plain(ItemInspector.inspect(shulker, player).lines());
+        String bundleText = com.spunky.chromabridge.TooltipText.plain(ItemInspector.inspect(bundle, player).lines());
+        if (!shulkerText.contains("Container Contents: 5 × Diamond, 1 × Emerald")
+            || shulkerText.split("5 × Diamond", -1).length - 1 != 1
+            || !bundleText.contains("Bundle Contents: 4 × Amethyst Shard")
+            || shulkerText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS
+            || bundleText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS) {
+            helper.fail("Container component summaries were missing, duplicated, or unbounded: "
+                + shulkerText + " / " + bundleText);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
+    public void moddedDataDetailsKeepOverLevelEnchantmentsAndHumanizeKeys(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        ItemStack sword = new ItemStack(Items.DIAMOND_SWORD);
+        var looting = helper.getLevel().registryAccess()
+            .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.LOOTING);
+        sword.enchant(looting, 10);
+        net.minecraft.nbt.CompoundTag tag = new net.minecraft.nbt.CompoundTag();
+        tag.putFloat("the_vault.gear_attribute.effect_avoidance.avoidance", 0.67f);
+        sword.set(net.minecraft.core.component.DataComponents.CUSTOM_DATA,
+            net.minecraft.world.item.component.CustomData.of(tag));
+
+        String text = com.spunky.chromabridge.TooltipText.plain(ItemInspector.inspect(sword, player).lines());
+        long lootingLines = text.lines().filter(line -> line.contains("Looting")).count();
+        if (lootingLines != 1 || text.contains("the_vault.gear_attribute.")
+            || !text.contains("Effect Avoidance")) {
+            helper.fail("Over-level enchantment or custom-data label was lost/duplicated: " + text);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = FabricGameTest.EMPTY_STRUCTURE)
     public void rarityUsesNameColorThenVanillaName(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         ItemStack colored = new ItemStack(Items.STONE);
