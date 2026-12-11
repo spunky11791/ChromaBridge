@@ -25,6 +25,7 @@ configurations {
         exclude group: 'org.slf4j'
         exclude group: 'net.java.dev.jna'
         exclude group: 'com.google.code.gson'
+        exclude group: 'com.google.code.findbugs', module: 'jsr305'
     }
 }
 
@@ -42,11 +43,13 @@ dependencies {
 tasks.named('jar') {
     exclude 'META-INF/versions/**'
     exclude 'com/google/gson/**'
+    exclude 'javax/annotation/**'
     from {
         (configurations.tomlBundle + configurations.discordBundle + configurations.emojiBundle).collect {
             zipTree(it).matching {
                 exclude 'META-INF/versions/**'
                 exclude 'com/google/gson/**'
+                exclude 'javax/annotation/**'
             }
         }
     }

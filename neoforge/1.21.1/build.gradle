@@ -98,11 +98,13 @@ tasks.named('jar') {
     dependsOn configurations.commonBundle.buildDependencies
     exclude 'META-INF/versions/**'
     exclude 'com/electronwill/nightconfig/**'
+    exclude 'javax/annotation/**'
     from {
         configurations.commonBundle.collect {
             zipTree(it).matching {
                 exclude 'META-INF/versions/**'
                 exclude 'com/electronwill/nightconfig/**'
+                exclude 'javax/annotation/**'
             }
         }
     }
