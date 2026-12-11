@@ -1,0 +1,340 @@
+package com.spunky.chromabridge.neoforge;
+
+import com.spunky.chromabridge.BridgeConfig;
+import com.spunky.chromabridge.BridgeRuntime;
+import com.spunky.chromabridge.BridgeConfigStore;
+import java.io.IOException;
+import java.util.List;
+import net.minecraft.commands.CommandSourceStack;
+import net.minecraft.commands.Commands;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.neoforged.fml.common.Mod;
+import net.neoforged.fml.loading.FMLPaths;
+import net.neoforged.neoforge.common.NeoForge;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
+import net.neoforged.neoforge.event.ServerChatEvent;
+
+@Mod("chromabridge")
+public final class ChromaBridgeNeoForge {
+    private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
+    private final BridgeConfigStore configStore = new BridgeConfigStore(
+        FMLPaths.CONFIGDIR.get().resolve("chromabridge.toml")
+    );
+    private final BridgeRuntime runtime = new BridgeRuntime(configStore, this::onDiscordMessage, this::onConnectionChanged);
+    private volatile MinecraftServer server;
+
+    public ChromaBridgeNeoForge() {
+        try {
+            runtime.reload();
+        } catch (IOException exception) {
+            throw new IllegalStateException("Could not load ChromaBridge configuration", exception);
+        }
+        NeoForge.EVENT_BUS.addListener(this::registerCommands);
+        NeoForge.EVENT_BUS.addListener(this::onServerChat);
+        NeoForge.EVENT_BUS.addListener(this::onServerStarted);
+        NeoForge.EVENT_BUS.addListener(this::onServerStopping);
+        NeoForge.EVENT_BUS.addListener(this::onServerStopped);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedIn);
+        NeoForge.EVENT_BUS.addListener(this::onPlayerLoggedOut);
+        NeoForge.EVENT_BUS.addListener(this::onLivingDeath);
+        NeoForge.EVENT_BUS.addListener(this::onAdvancement);
+        LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for NeoForge 1.21.1");
+    }
+
+    private void onServerStarted(net.neoforged.neoforge.event.server.ServerStartedEvent event) {
+        server = event.getServer();
+        try {
+            runtime.reload();
+            updatePlayerStatus();
+            runtime.serverStarted();
+        } catch (IOException exception) {
+            LOGGER.log(System.Logger.Level.ERROR, "Could not reload ChromaBridge configuration", exception);
+        }
+    }
+
+    private void onServerStopping(net.neoforged.neoforge.event.server.ServerStoppingEvent event) {
+        runtime.serverStopping();
+    }
+
+    private void onServerStopped(net.neoforged.neoforge.event.server.ServerStoppedEvent event) {
+        server = null;
+        runtime.close();
+    }
+
+    private void onPlayerLoggedIn(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedInEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (runtime.config().showJoinLeaveMessages()) {
+                sendEvent(player, "join", player.getGameProfile().getName());
+            }
+            updatePlayerStatus();
+        }
+    }
+
+    private void onPlayerLoggedOut(net.neoforged.neoforge.event.entity.player.PlayerEvent.PlayerLoggedOutEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player) {
+            if (runtime.config().showJoinLeaveMessages()) {
+                sendEvent(player, "leave", player.getGameProfile().getName());
+            }
+            updatePlayerStatus(player.getUUID());
+        }
+    }
+
+    private void onLivingDeath(net.neoforged.neoforge.event.entity.living.LivingDeathEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && runtime.config().showDeathMessages()) {
+            sendEvent(player, "death", player.getGameProfile().getName(), "died");
+        }
+    }
+
+    private void onAdvancement(net.neoforged.neoforge.event.entity.player.AdvancementEvent.AdvancementEarnEvent event) {
+        if (event.getEntity() instanceof ServerPlayer player && runtime.config().showAdvancements()) {
+            String title = event.getAdvancement().value().display().map(NativeChat::announcedTitle).orElse("");
+            if (!title.isBlank()) {
+                sendEvent(player, "advancement", player.getGameProfile().getName(), title);
+            }
+        }
+    }
+
+    private void sendEvent(Object player, String key, Object... arguments) {
+        if (!(player instanceof ServerPlayer serverPlayer)) {
+            return;
+        }
+        String fallback = runtime.config().defaultLanguage();
+        String language = NativeChat.locale(serverPlayer, fallback);
+        int color = switch (key) {
+            case "join" -> 0x57F287;
+            case "leave" -> 0xED4245;
+            case "death" -> 0xED4245;
+            default -> 0xFEE75C;
+        };
+        runtime.sendPlayerEvent(serverPlayer.getGameProfile().getName(), serverPlayer.getUUID(), key,
+            com.spunky.chromabridge.BridgeTranslations.text(language, language, key, arguments), color);
+    }
+
+    private void updatePlayerStatus() {
+        updatePlayerStatus(null);
+    }
+
+    private void updatePlayerStatus(java.util.UUID excludedPlayerId) {
+        MinecraftServer current = server;
+        if (current != null) {
+            runtime.updatePlayerStatus(current.getPlayerList().getPlayers().stream()
+                .filter(player -> excludedPlayerId == null || !player.getUUID().equals(excludedPlayerId))
+                .map(ServerPlayer::getGameProfile).map(profile -> profile.getName()).toList(),
+                current.getPlayerList().getMaxPlayers());
+        }
+    }
+
+    private void onServerChat(ServerChatEvent event) {
+        if (runtime.config().enabled()) {
+            ServerPlayer player = event.getPlayer();
+            String content = event.getRawText();
+            List<com.spunky.chromabridge.ItemCard> cards = NativeChat.cards(event.getMessage(), content, player);
+            runtime.sendPlayerMessage(NativeChat.displayName(player), player.getGameProfile().getName(),
+                player.getUUID(), content, cards);
+        }
+    }
+
+    private void onConnectionChanged(boolean connected) {
+        if (!runtime.config().announceConnectionStatus()) {
+            return;
+        }
+        String message = "[ChromaBridge] Discord relay " + (connected ? "reconnected" : "disconnected");
+        LOGGER.log(System.Logger.Level.INFO, message);
+        MinecraftServer current = server;
+        if (current != null) {
+            current.execute(() -> {
+                if (server == current && runtime.config().announceConnectionStatus()) {
+                    current.getPlayerList().getPlayers().stream().filter(player -> player.hasPermissions(2))
+                        .forEach(player -> player.sendSystemMessage(Component.literal(message)));
+                }
+            });
+        }
+    }
+
+    private void onDiscordMessage(com.spunky.chromabridge.DiscordRelay.InboundMessage message) {
+        MinecraftServer current = server;
+        if (current == null) {
+            return;
+        }
+        current.execute(() -> {
+            if (message.content().strip().equalsIgnoreCase("!list")) {
+                String names = current.getPlayerList().getPlayers().stream()
+                    .map(ServerPlayer::getGameProfile).map(profile -> profile.getName())
+                    .sorted(String.CASE_INSENSITIVE_ORDER).collect(java.util.stream.Collectors.joining(", "));
+                String language = runtime.config().defaultLanguage();
+                runtime.sendServerMessage(names.isBlank()
+                    ? com.spunky.chromabridge.BridgeTranslations.text(language, language, "players_empty")
+                    : com.spunky.chromabridge.BridgeTranslations.text(language, language, "players_online", names));
+                return;
+            }
+            MutableComponent rendered = Component.literal("[Discord] ").withStyle(style -> style.withColor(0x5865F2));
+            rendered.append(Component.literal(message.author()).withStyle(style -> style.withColor(0xFFFFFF)));
+            rendered.append(Component.literal(": ").withStyle(style -> style.withColor(0xFFFFFF)));
+            for (com.spunky.chromabridge.DiscordText.Segment segment : message.segments()) {
+                MutableComponent part = Component.literal(segment.text()).withStyle(style -> style.withColor(0xFFFFFF));
+                if (segment.hasEmojiHover()) {
+                    part = part.withStyle(style -> style.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+                        net.minecraft.network.chat.HoverEvent.Action.SHOW_TEXT,
+                        Component.literal("Emoji: " + segment.emojiName()))));
+                }
+                rendered.append(part);
+            }
+            current.getPlayerList().broadcastSystemMessage(rendered, false);
+        });
+    }
+
+    private void registerCommands(RegisterCommandsEvent event) {
+        event.getDispatcher().register(Commands.literal("discord")
+            .requires(source -> runtime.config().enableDiscordCommand())
+            .executes(context -> showDiscord(context.getSource())));
+        event.getDispatcher().register(Commands.literal("chromabridge")
+            .executes(context -> showHelp(context.getSource()))
+            .then(Commands.literal("status").executes(context -> {
+                return showStatus(context.getSource());
+            }))
+            .then(Commands.literal("on").requires(source -> source.hasPermission(2))
+                .executes(context -> setEnabled(context.getSource(), true)))
+            .then(Commands.literal("off").requires(source -> source.hasPermission(2))
+                .executes(context -> setEnabled(context.getSource(), false)))
+            .then(Commands.literal("viewdetails")
+                .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("on").requires(source -> source.hasPermission(2))
+                    .executes(context -> setViewDetails(context.getSource(), true)))
+                .then(Commands.literal("off").requires(source -> source.hasPermission(2))
+                    .executes(context -> setViewDetails(context.getSource(), false))))
+            .then(Commands.literal("mdchatname").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("on").requires(source -> source.hasPermission(2))
+                    .executes(context -> setAngleNames(context.getSource(), true)))
+                .then(Commands.literal("off").requires(source -> source.hasPermission(2))
+                    .executes(context -> setAngleNames(context.getSource(), false))))
+            .then(Commands.literal("itemdump").requires(source -> source.hasPermission(2))
+                .executes(context -> dumpHeldItem(context.getSource())))
+            .then(Commands.literal("reload").requires(source -> source.hasPermission(2))
+                .executes(context -> reload(context.getSource()))));
+    }
+
+    private int showHelp(CommandSourceStack source) {
+        String help = source.hasPermission(2)
+            ? "Commands: /chromabridge status, /discord. Admin: on, off, viewdetails, mdchatname, itemdump, reload."
+            : "Commands: /chromabridge status, /discord.";
+        source.sendSuccess(() -> bridgeMessage(help), false);
+        return 1;
+    }
+
+    private int showStatus(CommandSourceStack source) {
+        BridgeConfig config = runtime.config();
+        BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
+        source.sendSuccess(() -> bridgeMessage("Relay: "
+            + (status.relayEnabled() ? "Enabled" : "Disabled") + " | Connection: "
+            + (status.connected() ? "Connected" : "Disconnected") + " | Discord: "
+            + (status.guildName() == null ? "Unavailable" : status.guildName() + " (#" + status.channelName() + ")")
+            + " | Gateway: " + (status.gatewayPing() < 0 ? "Unavailable" : status.gatewayPing() + "ms")
+            + " | Online [" + status.onlinePlayers() + "/" + status.maxPlayers() + "]"
+            + " | Item Card Mode: " + (config.useViewDetailsButton() ? "Details button" : "Inline")
+            + " | MD Chat Names: " + (config.useAngleBracketChatNames() ? "ON" : "OFF")
+            + " | Pinned Status: " + (config.enablePinnedStatus() ? "ON" : "OFF")), false);
+        return 1;
+    }
+
+    private int showDiscord(CommandSourceStack source) {
+        if (!runtime.config().enableDiscordCommand()) {
+            source.sendFailure(bridgeMessage("The /discord command is disabled by the server owner."));
+            return 0;
+        }
+        String invite = runtime.config().inviteUrl();
+        if (invite == null || invite.isBlank()) {
+            source.sendFailure(bridgeMessage("No Discord invite URL is configured."));
+            return 0;
+        }
+        try {
+            if (!"https".equalsIgnoreCase(java.net.URI.create(invite).getScheme())) {
+                throw new IllegalArgumentException();
+            }
+        } catch (IllegalArgumentException exception) {
+            source.sendFailure(bridgeMessage("The configured Discord invite URL is invalid."));
+            return 0;
+        }
+        source.sendSuccess(() -> bridgeMessage("Join the Discord server")
+            .withStyle(style -> style.withColor(0x55FFFF).withUnderlined(true)
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent(
+                    net.minecraft.network.chat.ClickEvent.Action.OPEN_URL, invite.trim()))), false);
+        return 1;
+    }
+
+    private int setEnabled(CommandSourceStack source, boolean enabled) {
+        try {
+            runtime.setEnabled(enabled);
+            source.sendSuccess(() -> bridgeMessage("Relay " + (enabled ? "enabled" : "disabled") + "."), false);
+            return 1;
+        } catch (IOException exception) {
+            LOGGER.log(System.Logger.Level.ERROR, "Could not persist ChromaBridge relay state", exception);
+            source.sendFailure(bridgeMessage("Could not save configuration."));
+            return 0;
+        }
+    }
+
+    private int setViewDetails(CommandSourceStack source, boolean enabled) {
+        try {
+            runtime.setViewDetailsButton(enabled);
+            source.sendSuccess(() -> bridgeMessage("View Details " + (enabled ? "enabled" : "disabled") + "."), false);
+            return 1;
+        } catch (IOException exception) {
+            return reportConfigFailure(source, exception);
+        }
+    }
+
+    private int setAngleNames(CommandSourceStack source, boolean enabled) {
+        try {
+            runtime.setAngleBracketChatNames(enabled);
+            source.sendSuccess(() -> bridgeMessage("Angle-bracket chat names "
+                + (enabled ? "enabled." : "disabled.")), false);
+            return 1;
+        } catch (IOException exception) {
+            return reportConfigFailure(source, exception);
+        }
+    }
+
+    private int reload(CommandSourceStack source) {
+        try {
+            BridgeConfig config = runtime.reload();
+            source.sendSuccess(() -> bridgeMessage("Configuration reloaded; relay "
+                + (config.enabled() ? "enabled." : "disabled.")), false);
+            return 1;
+        } catch (IOException exception) {
+            return reportConfigFailure(source, exception);
+        }
+    }
+
+    private int dumpHeldItem(CommandSourceStack source) {
+        try {
+            ServerPlayer player = source.getPlayerOrException();
+            var held = player.getMainHandItem();
+            if (held.isEmpty()) {
+                source.sendFailure(Component.literal("Hold the item to inspect in your main hand."));
+                return 0;
+            }
+            for (String line : NativeChat.dump(held, player)) {
+                source.sendSuccess(() -> Component.literal(line), false);
+                LOGGER.log(System.Logger.Level.INFO, "itemdump: {0}", line);
+            }
+            return 1;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
+            source.sendFailure(Component.literal("Only players can use this command."));
+            return 0;
+        }
+    }
+
+    private int reportConfigFailure(CommandSourceStack source, IOException exception) {
+        LOGGER.log(System.Logger.Level.ERROR, "Could not persist ChromaBridge configuration", exception);
+        source.sendFailure(bridgeMessage("Could not save configuration."));
+        return 0;
+    }
+
+    private static MutableComponent bridgeMessage(String text) {
+        return Component.literal("[ChromaBridge] ").withStyle(style -> style.withColor(0x55FFFF))
+            .append(Component.literal(text).withStyle(style -> style.withColor(0xFFFFFF)));
+    }
+}

@@ -1,0 +1,11 @@
+{
+  "join": "{0} 加入了伺服器。",
+  "leave": "{0} 離開了伺服器。",
+  "death": "{0} 死亡了：{1}",
+  "advancement": "{0} 完成了進度 {1}",
+  "players_empty": "目前沒有玩家在線。",
+  "players_online": "在線玩家：{0}",
+  "connection_down": "Discord 中繼已中斷。",
+  "connection_up": "Discord 中繼已重新連線。",
+  "view_details": "查看詳細資料"
+}

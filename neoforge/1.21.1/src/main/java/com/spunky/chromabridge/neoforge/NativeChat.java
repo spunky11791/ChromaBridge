@@ -1,0 +1,313 @@
+package com.spunky.chromabridge.neoforge;
+
+import com.spunky.chromabridge.ItemCard;
+import com.spunky.chromabridge.ItemLinkResolver;
+import com.spunky.chromabridge.TooltipText;
+import java.util.ArrayDeque;
+import java.util.ArrayList;
+import java.util.Deque;
+import java.util.List;
+import java.util.Locale;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
+import net.minecraft.network.chat.Style;
+import net.minecraft.network.chat.TextColor;
+import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.item.Item;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Rarity;
+import net.minecraft.world.item.TooltipFlag;
+import net.minecraft.world.item.enchantment.Enchantment;
+import net.minecraft.world.item.enchantment.EnchantmentHelper;
+
+/** Compiled (remapped) Minecraft access for chat item links; no reflection. */
+final class NativeChat {
+    private static final int MAX_NODES = 4096;
+    private static final int MAX_TOOLTIP_LINES = com.spunky.chromabridge.TooltipMerge.MAX_LINES;
+    private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
+    private static final java.util.concurrent.atomic.AtomicInteger WARNINGS = new java.util.concurrent.atomic.AtomicInteger();
+
+    private NativeChat() {
+    }
+
+    static List<ItemCard> cards(Component chat, String rawText, Player player) {
+        List<ItemCard> linked = new ArrayList<>();
+        List<ItemCard> textCards = new ArrayList<>();
+        try {
+            walk(chat, player, linked, textCards);
+            return ItemLinkResolver.resolve(linked, texts(chat, rawText), candidates(player), textCards);
+        } catch (RuntimeException | LinkageError exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Item-card extraction failed; relaying the message without a card", exception);
+            return List.of();
+        }
+    }
+
+    static String locale(net.minecraft.server.level.ServerPlayer player, String fallback) {
+        return com.spunky.chromabridge.BridgeTranslations.selectLocale(player.clientInformation().language(), fallback);
+    }
+
+    static String announcedTitle(net.minecraft.advancements.DisplayInfo display) {
+        return display != null && display.shouldAnnounceChat() ? display.getTitle().getString().strip() : "";
+    }
+
+    static String displayName(net.minecraft.server.level.ServerPlayer player) {
+        return com.spunky.chromabridge.PlayerNames.display(player.getDisplayName().getString(),
+            player.getGameProfile().getName());
+    }
+
+    static List<String> dump(ItemStack stack, Player player) {
+        ItemCard card = card(stack, player);
+        List<String> out = new ArrayList<>();
+        out.add(card.title() + " [" + card.itemId() + "] x" + card.count());
+        out.add("Rarity: " + card.rarityName() + String.format(" #%06X", card.rarityRgb()));
+        out.addAll(java.util.Arrays.asList(card.details().split("\n")));
+        return out;
+    }
+
+    static boolean hasLabel(Component chat, String rawText) {
+        return ItemLinkResolver.hasLabel(texts(chat, rawText));
+    }
+
+    static String describe(Component chat, String rawText, Player player) {
+        List<String> hovers = new ArrayList<>();
+        Deque<Component> pending = new ArrayDeque<>();
+        if (chat != null) {
+            pending.add(chat);
+        }
+        int visited = 0;
+        while (!pending.isEmpty() && visited++ < MAX_NODES) {
+            Component component = pending.poll();
+            HoverEvent hover = component.getStyle().getHoverEvent();
+            if (hover != null) {
+                hovers.add(String.valueOf(hover.getAction()));
+            }
+            pending.addAll(children(component));
+        }
+        List<String> names = new ArrayList<>();
+        for (ItemStack stack : inventory(player)) {
+            names.add(stack.getHoverName().getString());
+        }
+        return "component=" + (chat == null ? "null" : chat.getClass().getName()) + ", text=\""
+            + (chat == null ? "" : chat.getString()) + "\", raw=\"" + rawText + "\", hovers=" + hovers
+            + ", inventory=" + names;
+    }
+
+    private static List<String> texts(Component chat, String rawText) {
+        List<String> texts = new ArrayList<>();
+        if (chat != null) {
+            texts.add(chat.getString());
+        }
+        if (rawText != null) {
+            texts.add(rawText);
+        }
+        return texts;
+    }
+
+    private static void walk(Component root, Player player, List<ItemCard> linked, List<ItemCard> textCards) {
+        if (root == null) {
+            return;
+        }
+        Deque<Component> pending = new ArrayDeque<>();
+        pending.add(root);
+        int visited = 0;
+        while (!pending.isEmpty() && visited++ < MAX_NODES) {
+            Component component = pending.pollFirst();
+            HoverEvent hover = component.getStyle().getHoverEvent();
+            if (hover != null) {
+                if (hover.getAction() == HoverEvent.Action.SHOW_ITEM) {
+                    HoverEvent.ItemStackInfo info = hover.getValue(HoverEvent.Action.SHOW_ITEM);
+                    ItemStack stack = info == null ? ItemStack.EMPTY : info.getItemStack();
+                    if (!stack.isEmpty()) {
+                        ItemCard card = card(stack, player);
+                        if (card != null) {
+                            linked.add(card);
+                        }
+                    }
+                } else if (hover.getAction() == HoverEvent.Action.SHOW_TEXT) {
+                    Component tip = hover.getValue(HoverEvent.Action.SHOW_TEXT);
+                    if (tip != null) {
+                        String label = component.getString().strip();
+                        if (label.length() > 2 && label.startsWith("[") && label.endsWith("]")) {
+                            textCards.add(textCard(label, tip));
+                        }
+                        pending.addFirst(tip);
+                    }
+                }
+            }
+            List<Component> children = children(component);
+            for (int index = children.size() - 1; index >= 0; index--) {
+                pending.addFirst(children.get(index));
+            }
+        }
+    }
+
+    private static List<Component> children(Component component) {
+        List<Component> children = new ArrayList<>();
+        if (component.getContents() instanceof TranslatableContents translatable) {
+            for (Object argument : translatable.getArgs()) {
+                if (argument instanceof Component child) {
+                    children.add(child);
+                }
+            }
+        }
+        children.addAll(component.getSiblings());
+        return children;
+    }
+
+    private static List<ItemLinkResolver.Candidate> candidates(Player player) {
+        List<ItemLinkResolver.Candidate> candidates = new ArrayList<>();
+        for (ItemStack stack : inventory(player)) {
+            List<String> tooltipLines = TooltipText.plain(tooltip(stack, player)).lines().toList();
+            candidates.add(new ItemLinkResolver.Candidate(
+                List.of(stack.getHoverName().getString(), stack.getDisplayName().getString()), tooltipLines,
+                () -> card(stack, player)));
+        }
+        return candidates;
+    }
+
+    // Hand and armor slots come first so a held item wins over a same-named stack elsewhere.
+    private static List<ItemStack> inventory(Player player) {
+        List<ItemStack> stacks = new ArrayList<>();
+        if (player == null) {
+            return stacks;
+        }
+        stacks.add(player.getMainHandItem());
+        stacks.add(player.getOffhandItem());
+        stacks.addAll(player.getInventory().armor);
+        stacks.addAll(player.getInventory().items);
+        for (int slot = 0; slot < player.getEnderChestInventory().getContainerSize(); slot++) {
+            stacks.add(player.getEnderChestInventory().getItem(slot));
+        }
+        player.containerMenu.slots.forEach(slot -> stacks.add(slot.getItem()));
+        stacks.removeIf(ItemStack::isEmpty);
+        return stacks;
+    }
+
+    static ItemCard card(ItemStack stack, Player player) {
+        ItemInspector.Inspection inspection = ItemInspector.inspect(stack, player);
+        String id = "unknown:item";
+        try {
+            id = String.valueOf(BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        } catch (Throwable exception) {
+            warn("id", stack, exception);
+        }
+        return new ItemCard(inspection.name().getString().strip(), id, stack.getCount(), inspection.rarityName(),
+            inspection.rgb(), List.of(), TooltipText.plain(inspection.lines()), TooltipText.ansi(inspection.lines()));
+    }
+
+    static void warn(String part, ItemStack stack, Throwable failure) {
+        if (WARNINGS.getAndIncrement() < 10) {
+            LOGGER.log(System.Logger.Level.WARNING,
+                "Item card " + part + " unavailable for " + stack.getItem() + "; continuing with what could be read", failure);
+        }
+    }
+
+    private static ItemCard textCard(String label, Component tip) {
+        List<List<TooltipText.Segment>> lines = segments(tip);
+        int rgb = lines.isEmpty() || lines.get(0).isEmpty() ? 0xFFFFFF : Math.max(0, lines.get(0).get(0).rgb());
+        return new ItemCard(label.substring(1, label.length() - 1).strip(), "chat:hover", 1, "", rgb,
+            List.of(), TooltipText.plain(lines), TooltipText.ansi(lines));
+    }
+
+    static List<List<TooltipText.Segment>> tooltip(ItemStack stack, Player player) {
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        try {
+            for (Component line : stack.getTooltipLines(Item.TooltipContext.of(player.level()), player, TooltipFlag.Default.NORMAL)) {
+                lines.addAll(segments(line));
+                if (lines.size() >= MAX_TOOLTIP_LINES) {
+                    return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
+                }
+            }
+        } catch (RuntimeException | LinkageError exception) {
+            // Some mods build tooltips with client-only state; the card falls back to the item name.
+            warn("tooltip", stack, exception);
+        }
+        return lines;
+    }
+
+    static List<List<TooltipText.Segment>> apotheosisAttributeLines(ItemStack stack) {
+        var modifiers = stack.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
+        if (modifiers == null || modifiers.modifiers().isEmpty()) {
+            return List.of();
+        }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        for (var entry : modifiers.modifiers()) {
+            String name = Component.translatable(entry.attribute().value().getDescriptionId()).getString();
+            var modifier = entry.modifier();
+            double amount = modifier.amount();
+            boolean multiplier = modifier.operation() != net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE;
+            String value = multiplier
+                ? String.format(java.util.Locale.ROOT, "%+.2f%%", amount * 100.0)
+                : String.format(java.util.Locale.ROOT, "%+.2f", amount);
+            String slot = entry.slot().getSerializedName();
+            lines.add(List.of(new TooltipText.Segment(name + " (" + slot + "): ", 0xAAAAAA),
+                new TooltipText.Segment(value, 0xFFFFFF)));
+        }
+        return lines;
+    }
+
+    static List<List<TooltipText.Segment>> enchantments(ItemStack stack) {
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        for (var entry : EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet()) {
+            Component display = Enchantment.getFullname(entry.getKey(), entry.getIntValue());
+            lines.add(List.of(new TooltipText.Segment(display.getString(), 0xAAAAAA)));
+        }
+        return lines;
+    }
+
+    static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
+        net.minecraft.world.item.component.CustomData data = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
+        return data == null ? List.of()
+            : com.spunky.chromabridge.DeepItemData.lines(dataValue(data.copyTag(), 0, new int[] {512}));
+    }
+
+    private static Object dataValue(net.minecraft.nbt.Tag tag, int depth, int[] budget) {
+        if (tag == null || depth > 5 || budget[0]-- <= 0) {
+            return com.spunky.chromabridge.DeepItemData.Blob.INSTANCE;
+        }
+        if (tag instanceof net.minecraft.nbt.CompoundTag compound) {
+            java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
+            for (String key : compound.getAllKeys().stream().limit(128).toList()) {
+                values.put(key, dataValue(compound.get(key), depth + 1, budget));
+            }
+            return values;
+        }
+        if (tag instanceof net.minecraft.nbt.ListTag list) {
+            List<Object> values = new ArrayList<>();
+            for (int index = 0; index < Math.min(list.size(), 32); index++) {
+                values.add(dataValue(list.get(index), depth + 1, budget));
+            }
+            return values;
+        }
+        if (tag instanceof net.minecraft.nbt.NumericTag number) {
+            return number.getAsNumber();
+        }
+        if (tag.getId() == 7 || tag.getId() == 11 || tag.getId() == 12) {
+            return com.spunky.chromabridge.DeepItemData.Blob.INSTANCE;
+        }
+        return tag.getAsString();
+    }
+
+    static List<List<TooltipText.Segment>> segments(Component component) {
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        List<TooltipText.Segment> current = new ArrayList<>();
+        lines.add(current);
+        component.visit((style, text) -> {
+            TextColor color = style.getColor();
+            int rgb = color == null ? -1 : color.getValue() & 0xFFFFFF;
+            String[] parts = text.split("\n", -1);
+            for (int index = 0; index < parts.length; index++) {
+                if (index > 0) {
+                    lines.add(new ArrayList<>());
+                }
+                if (!parts[index].isEmpty()) {
+                    lines.get(lines.size() - 1).add(new TooltipText.Segment(parts[index], rgb));
+                }
+            }
+            return java.util.Optional.empty();
+        }, Style.EMPTY);
+        return lines;
+    }
+}

@@ -1,0 +1,15 @@
+pluginManagement {
+    repositories {
+        maven { url = 'https://maven.minecraftforge.net/' }
+        gradlePluginPortal()
+        mavenCentral()
+    }
+}
+
+rootProject.name = 'chromabridge-forge-1.18.2'
+
+includeBuild('../../common') {
+    dependencySubstitution {
+        substitute module('com.spunky.chromabridge:common') using project(':')
+    }
+}

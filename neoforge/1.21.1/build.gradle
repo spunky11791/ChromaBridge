@@ -1,0 +1,115 @@
+plugins {
+    id 'java-library'
+    id 'maven-publish'
+    id 'net.neoforged.moddev' version '2.0.80'
+}
+
+version = mod_version
+group = mod_group_id
+
+base {
+    archivesName = 'chromabridge-neoforge-1.21.1'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(21)
+    }
+    withSourcesJar()
+}
+
+configurations {
+    commonBundle
+}
+
+neoForge {
+    version = neo_version
+
+    runs {
+        server {
+            server()
+            programArgument '--nogui'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
+        gameTestServer {
+            type = 'gameTestServer'
+            systemProperty 'neoforge.enabledGameTestNamespaces', mod_id
+        }
+
+        configureEach {
+            logLevel = org.slf4j.event.Level.INFO
+        }
+    }
+
+    mods {
+        chromabridge {
+            sourceSet(sourceSets.main)
+        }
+    }
+}
+
+dependencies {
+    implementation('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+}
+
+def commonRuntimeDir = layout.buildDirectory.dir('generated/commonRuntime')
+def expandCommonRuntime = tasks.register('expandCommonRuntime', Sync) {
+    dependsOn configurations.commonBundle.buildDependencies
+    from {
+        configurations.commonBundle.collect {
+            zipTree(it).matching { include 'com/spunky/chromabridge/**' }
+        }
+    }
+    into commonRuntimeDir
+}
+sourceSets.main.output.dir(commonRuntimeDir, builtBy: expandCommonRuntime)
+
+def copyGameTestStructures = tasks.register('copyGameTestStructures', Copy) {
+    from 'src/gametest/resources'
+    into layout.projectDirectory.dir('run/gameteststructures')
+}
+tasks.configureEach {
+    if (name == 'runGameTestServer') {
+        dependsOn copyGameTestStructures
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    def metadata = [
+        minecraft_version_range: minecraft_version_range,
+        neo_version_range: neo_version_range,
+        loader_version_range: loader_version_range,
+        mod_id: mod_id,
+        mod_name: mod_name,
+        mod_license: mod_license,
+        mod_version: mod_version,
+        mod_authors: mod_authors,
+        mod_description: mod_description
+    ]
+    inputs.properties metadata
+    filesMatching('META-INF/neoforge.mods.toml') {
+        expand metadata
+    }
+}
+
+tasks.named('jar') {
+    dependsOn configurations.commonBundle.buildDependencies
+    exclude 'META-INF/versions/**'
+    exclude 'com/electronwill/nightconfig/**'
+    from {
+        configurations.commonBundle.collect {
+            zipTree(it).matching {
+                exclude 'META-INF/versions/**'
+                exclude 'com/electronwill/nightconfig/**'
+            }
+        }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 21
+    options.encoding = 'UTF-8'
+}

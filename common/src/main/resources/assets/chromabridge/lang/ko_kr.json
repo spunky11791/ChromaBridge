@@ -1,0 +1,11 @@
+{
+  "join": "{0}님이 서버에 들어왔습니다.",
+  "leave": "{0}님이 서버에서 나갔습니다.",
+  "death": "{0}님이 사망했습니다: {1}",
+  "advancement": "{0}님이 {1} 업적을 달성했습니다",
+  "players_empty": "접속 중인 플레이어가 없습니다.",
+  "players_online": "접속 중인 플레이어: {0}",
+  "connection_down": "Discord 릴레이 연결이 끊겼습니다.",
+  "connection_up": "Discord 릴레이가 다시 연결되었습니다.",
+  "view_details": "세부 정보 보기"
+}

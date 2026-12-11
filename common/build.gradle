@@ -1,0 +1,55 @@
+plugins {
+    id 'java-library'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    withSourcesJar()
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    tomlBundle
+    discordBundle
+    emojiBundle
+
+    discordBundle {
+        exclude group: 'org.slf4j'
+        exclude group: 'net.java.dev.jna'
+        exclude group: 'com.google.code.gson'
+    }
+}
+
+dependencies {
+    api 'com.electronwill.night-config:toml:3.9.0'
+    tomlBundle 'com.electronwill.night-config:toml:3.9.0'
+    implementation 'com.vdurmont:emoji-java:5.1.1'
+    emojiBundle 'com.vdurmont:emoji-java:5.1.1'
+    implementation 'net.dv8tion:JDA:5.6.1'
+    discordBundle 'net.dv8tion:JDA:5.6.1'
+    testImplementation 'org.junit.jupiter:junit-jupiter:5.11.4'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher:1.11.4'
+}
+
+tasks.named('jar') {
+    exclude 'META-INF/versions/**'
+    exclude 'com/google/gson/**'
+    from {
+        (configurations.tomlBundle + configurations.discordBundle + configurations.emojiBundle).collect {
+            zipTree(it).matching {
+                exclude 'META-INF/versions/**'
+                exclude 'com/google/gson/**'
+            }
+        }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.withType(Test).configureEach {
+    useJUnitPlatform()
+}

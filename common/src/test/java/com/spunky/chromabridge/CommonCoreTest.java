@@ -1,0 +1,867 @@
+package com.spunky.chromabridge;
+
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.util.List;
+import java.util.concurrent.atomic.AtomicLong;
+
+import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.io.TempDir;
+
+final class CommonCoreTest {
+    @Test
+    void mapsSixteenColorsAndKeepsBlackVisible() {
+        assertEquals("0;37", AnsiText.colorCode(0x000000));
+        assertEquals("0;37", AnsiText.colorCode(0x555555));
+        assertEquals("0;37", AnsiText.colorCode(0x202020));
+        assertEquals("0;34", AnsiText.colorCode(0x30004A));
+        assertEquals("1;31", AnsiText.colorCode(0xAA0000));
+        assertEquals("0;34", AnsiText.colorCode(0x0000AA));
+        assertEquals("0;34", AnsiText.colorCode(0x000055));
+        assertEquals("0;34", AnsiText.colorCode(0x202060));
+        assertEquals("0;34", AnsiText.colorCode(0x302080));
+        assertEquals("1;31", AnsiText.colorCode(0xE00000));
+        assertEquals("1;31", AnsiText.colorCode(0xE60000));
+        assertEquals("0;31", AnsiText.colorCode(0xE70000));
+        assertEquals("0;32", AnsiText.colorCode(0x00AA00));
+        assertEquals("0;33", AnsiText.colorCode(0xAA5500));
+        assertEquals("0;34", AnsiText.colorCode(0x000080));
+        assertEquals("0;35", AnsiText.colorCode(0xAA00AA));
+        assertEquals("0;36", AnsiText.colorCode(0x00AAAA));
+        assertEquals("0;37", AnsiText.colorCode(0xAAAAAA));
+        assertEquals("1;31", AnsiText.colorCode(0xFF5555));
+        assertEquals("1;32", AnsiText.colorCode(0x55FF55));
+        assertEquals("1;33", AnsiText.colorCode(0xFFFF55));
+        assertEquals("1;34", AnsiText.colorCode(0x5555FF));
+        assertEquals("1;35", AnsiText.colorCode(0xFF55FF));
+        assertEquals("1;36", AnsiText.colorCode(0x55FFFF));
+        assertEquals("1;37", AnsiText.colorCode(0xFFFFFF));
+        for (int color : List.of(0x0000AA, 0x000055, 0x202060, 0x302080, 0xAA0000, 0x30004A)) {
+            String code = AnsiText.colorCode(color);
+            assertFalse(code.equals("0;30") || code.equals("1;30"), Integer.toHexString(color));
+        }
+        assertEquals("1;31", AnsiText.colorCode(0xAA0000));
+    }
+
+    @Test
+    void tooltipTextRendersDarkBluePurpleAndDarkGrayWithVisibleColors() {
+        List<List<TooltipText.Segment>> lines = List.of(List.of(
+            new TooltipText.Segment("Soul Quantity", 0x0000AA),
+            new TooltipText.Segment("; Right-click hint", 0x555555)));
+
+        String ansi = TooltipText.ansi(lines);
+
+        assertTrue(ansi.contains("\u001b[0;34mSoul Quantity"));
+        assertTrue(ansi.contains("\u001b[0;37m; Right-click hint"));
+        assertFalse(ansi.contains("\u001b[0;30m"));
+        assertFalse(ansi.contains("\u001b[1;30m"));
+
+        String legacyBlue = TooltipText.ansi(List.of(List.of(new TooltipText.Segment("§1blue", 0xFFFFFF))));
+        assertTrue(legacyBlue.contains("\u001b[0;34mblue"));
+    }
+
+    @Test
+    void tooltipRenderingHumanizesRawVaultAttributeKeysOnly() {
+        List<List<TooltipText.Segment>> lines = List.of(List.of(
+            new TooltipText.Segment(
+                "+67% the_vault.gear_attribute.effect_avoidance.avoidance; "
+                    + "the_vault.gear_attribute.critical_chance",
+                0x55FFFF)));
+
+        assertEquals("+67% Effect Avoidance; Critical Chance", TooltipText.plain(lines));
+        String ansi = TooltipText.ansi(lines);
+        assertTrue(ansi.contains("\u001b[1;36m+67% Effect Avoidance; Critical Chance"));
+        assertFalse(ansi.contains("the_vault.gear_attribute."));
+    }
+
+    @Test
+    void itemEmbedAccentsUseVisibleColorsWithoutChangingOtherPaletteColors() {
+        assertEquals(0xA0A6B0, AnsiText.visibleEmbedColor(0x555555));
+        assertEquals(0xA0A6B0, AnsiText.visibleEmbedColor(0x000000));
+        assertEquals(0xA0A6B0, AnsiText.visibleEmbedColor(0x0000AA));
+        assertEquals(0xA0A6B0, AnsiText.visibleEmbedColor(0x000080));
+        assertEquals(0xFF5555, AnsiText.visibleEmbedColor(0xAA0000));
+        assertEquals(0xFF5555, AnsiText.visibleEmbedColor(0xE00000));
+        assertEquals(0x5555FF, AnsiText.visibleEmbedColor(0x5555FF));
+        assertEquals(0x55FFFF, AnsiText.visibleEmbedColor(0x55FFFF));
+
+        var embed = DiscordRelay.buildItemEmbed("Ada", null,
+            new ItemCard("Ore", "minecraft:diamond_ore", 1, "Common", 0x0000AA, List.of(), "details"));
+        assertEquals(0xA0A6B0, java.util.Objects.requireNonNull(embed.getColor()).getRGB() & 0xFFFFFF);
+    }
+
+    @Test
+    void clampsAfterAnsiAndEscapesCodeFences() {
+        String block = AnsiText.codeBlock("\u001b[1;35m" + "x".repeat(2000) + "```", 1000);
+        assertTrue(block.length() <= 1000);
+        assertTrue(block.startsWith("```ansi\n"));
+        assertTrue(block.endsWith("\n```"));
+        assertFalse(block.substring(8, block.length() - 4).contains("```"));
+    }
+
+    @Test
+    void splitsLongAnsiDetailsWithoutDroppingTextOrColorState() {
+        String longLine = AnsiText.colorize("x".repeat(100), 0xFF55FF);
+        List<String> blocks = AnsiText.codeBlocks("first\n" + longLine + "\nlast", 64);
+
+        assertTrue(blocks.size() > 2);
+        assertTrue(blocks.stream().allMatch(block -> block.length() <= 64
+            && block.startsWith("```ansi\n") && block.endsWith("\n```")));
+        String visible = blocks.stream().map(block -> block.substring(8, block.length() - 4))
+            .map(body -> body.replaceAll("\\u001b\\[[0-9;]*m", ""))
+            .collect(java.util.stream.Collectors.joining());
+        assertEquals("first" + "x".repeat(100) + "last", visible);
+        assertTrue(blocks.stream().filter(block -> block.contains("x"))
+            .allMatch(block -> block.contains("\u001b[1;35m")));
+    }
+
+    @Test
+    void sanitizesMassMentionsWithoutChangingOrdinaryUserMentions() {
+        assertEquals("@\u200beveryone @\u200bHERE @\u200b& @Alice",
+            MentionSanitizer.sanitize("@everyone @HERE @& @Alice"));
+        assertEquals("<@\u200b&123456789012345>", MentionSanitizer.sanitize("<@&123456789012345>"));
+        assertEquals("<@\u200b123456789012345> <@\u200b123456789012345>",
+            MentionSanitizer.sanitize("<@123456789012345> <@!123456789012345>"));
+        assertEquals("@\u200b&123456789012345", MentionSanitizer.sanitize("@&123456789012345"));
+    }
+
+    @Test
+    void resolvesOnlyCachedDiscordUsersAndBlocksRoleNameCollisions() {
+        SafeMentionResolver.Result result = SafeMentionResolver.resolve(
+            "@Emangi @popestar @helpers @everyone <@123456789012345>",
+            List.of(
+                new SafeMentionResolver.Member("100001", List.of("Emangi", "emangi_global", "Emangi#0001")),
+                new SafeMentionResolver.Member("100002", List.of("Popestar", "Pope Star", "pope_user")),
+                new SafeMentionResolver.Member("100003", List.of("helpers"))),
+            List.of("helpers"));
+
+        assertEquals("<@100001> <@100002> @helpers @\u200beveryone <@\u200b123456789012345>", result.content());
+        assertEquals(List.of("100001", "100002"), result.allowedUserIds());
+        assertEquals("{\"parse\":[],\"users\":[\"100001\",\"100002\"]}",
+            DiscordRelay.allowedMentionsJson(result.allowedUserIds()));
+        assertEquals("{\"parse\":[]}",
+            DiscordRelay.allowedMentionsJson(List.of("@everyone", "<@&123456789012345>")));
+    }
+
+    @Test
+    void discordEmojiTranslateBothWaysAndProduceNamedHoverSegments() {
+        assertEquals("❤ 🔥 💀 ⭐", DiscordText.toDiscordUnicode(":heart: :fire: :skull: :star:"));
+        List<DiscordText.Segment> segments = DiscordText.fromDiscord(
+            "hi ❤️ <:Wave:123456789012345> <a:dance:123456789012346> :not_a_known_emoji:");
+        assertEquals("hi :heart: :Wave: :dance: :not_a_known_emoji:", DiscordText.plainText(segments));
+        assertTrue(segments.stream().anyMatch(segment -> "heart".equals(segment.emojiName())));
+        assertTrue(segments.stream().anyMatch(segment -> "Wave".equals(segment.emojiName())));
+        assertTrue(segments.stream().anyMatch(segment -> "dance".equals(segment.emojiName())));
+        assertTrue(segments.stream().anyMatch(segment -> segment.emojiName() == null
+            && segment.text().equals(" :not_a_known_emoji:")));
+    }
+
+    @Test
+    void customEmojiAliasLookupIsCaseInsensitiveAndKeepsAnimatedForm() {
+        List<DiscordText.CustomEmoji> emojis = List.of(
+            new DiscordText.CustomEmoji("Wave", "1001", false),
+            new DiscordText.CustomEmoji("dance", "1002", true));
+        assertEquals("hello <:Wave:1001> <a:dance:1002>",
+            DiscordText.replaceCustomAliases("hello :wAvE: :DANCE:", emojis));
+    }
+
+    @Test
+    void cacheIsLruBoundedAndExpires() {
+        AtomicLong clock = new AtomicLong(100);
+        ExpiringLruCache<String, String> cache = new ExpiringLruCache<>(2, 20, clock::get);
+        cache.put("a", "one");
+        cache.put("b", "two");
+        assertEquals("one", cache.get("a").orElseThrow());
+        cache.put("c", "three");
+        assertTrue(cache.get("b").isEmpty());
+        clock.addAndGet(21);
+        assertTrue(cache.get("a").isEmpty());
+        assertEquals(0, cache.size());
+    }
+
+    @Test
+    void circuitBreakerNotifiesOnlyOnStateTransitions() {
+        ConnectionCircuitBreaker breaker = new ConnectionCircuitBreaker();
+        assertFalse(breaker.canRelay());
+        assertTrue(breaker.markConnected());
+        assertFalse(breaker.markConnected());
+        assertTrue(breaker.canRelay());
+        assertTrue(breaker.markDisconnected());
+        assertFalse(breaker.markDisconnected());
+    }
+
+    @Test
+    void deduplicatorSuppressesRepeatWithinWindow() {
+        MessageDeduplicator deduplicator = new MessageDeduplicator(100, 100);
+        assertTrue(deduplicator.accept("player:hello", 1_000));
+        assertFalse(deduplicator.accept("player:hello", 1_050));
+        assertTrue(deduplicator.accept("player:hello", 1_100));
+    }
+
+    @Test
+    void enabledTogglePersistsAcrossConfigReload(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+
+        assertTrue(store.load().enabled());
+        assertFalse(store.setEnabled(false).enabled());
+        String persistedToml = Files.readString(configPath);
+        assertTrue(persistedToml.matches("(?s).*enabled\\s*=\\s*false.*"), persistedToml);
+        assertFalse(new BridgeConfigStore(configPath).load().enabled(), persistedToml);
+    }
+
+    @Test
+    void generatedTomlKeepsSectionSpacingAndCommentsAfterSaves(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+        BridgeConfig defaults = store.load();
+        String generated = Files.readString(configPath);
+
+        assertEquals(BridgeConfig.defaults(), defaults);
+        assertReadableConfigLayout(generated);
+        assertTrue(generated.contains("# Discord Connection"));
+        assertTrue(generated.contains("# Commands & Item Cards"));
+        assertTrue(generated.contains("# Chat & Player Events"));
+        assertTrue(generated.contains("# Server & Status"));
+        assertTrue(generated.contains("bot_token = \"\""));
+        assertTrue(generated.contains("invite_url = \"\""));
+        assertTrue(generated.contains("enable_discord_command = true"));
+
+        store.setEnabled(false);
+        String persisted = Files.readString(configPath);
+        assertReadableConfigLayout(persisted);
+        assertTrue(persisted.contains("enabled = false"));
+        assertEquals(defaults.withEnabled(false), new BridgeConfigStore(configPath).load());
+        assertReadableConfigLayout(Files.readString(configPath));
+    }
+
+    private static void assertReadableConfigLayout(String toml) {
+        String[] lines = toml.split("\\R", -1);
+        int settingCount = 0;
+        for (int index = 0; index < lines.length; index++) {
+            if (!lines[index].matches("\\s*[A-Za-z0-9_.-]+\\s*=.*")) {
+                continue;
+            }
+            settingCount++;
+            assertTrue(index > 0 && lines[index - 1].startsWith("# "),
+                "Each setting must have a descriptive comment immediately above it: " + lines[index]);
+            assertTrue(index + 1 < lines.length && lines[index + 1].isBlank(),
+                "Each setting must be followed by a blank line: " + lines[index]);
+        }
+        assertEquals(18, settingCount, "Generated config must preserve all existing setting keys");
+    }
+
+    @Test
+    void angleBracketChatNamesDefaultOnAndPersistAcrossReload(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+
+        assertTrue(store.load().useAngleBracketChatNames());
+        store.setAngleBracketChatNames(false);
+        String persistedToml = Files.readString(configPath);
+        assertTrue(persistedToml.contains("use_angle_bracket_chat_names = false"), persistedToml);
+        assertFalse(new BridgeConfigStore(configPath).load().useAngleBracketChatNames());
+    }
+
+    @Test
+    void playerChatNameFormattingPreservesUnicodeAndEscapesAngleBrackets() {
+        assertEquals("`[★ Omega Player of Doom]` nooooo pope!",
+            DiscordRelay.formatPlayerChat("★ Omega Player of Doom", "nooooo pope!", true));
+        assertEquals("`[⛨ Mythic <Spunky> Blessed]` hello",
+            DiscordRelay.formatPlayerChat("⛨ Mythic <Spunky> Blessed", "hello", true));
+        assertEquals("``[A ` player]`` hello",
+            DiscordRelay.formatPlayerChat("A ` player", "hello", true));
+        assertEquals("⛨ Mythic Spunky11791 the Blessed: hello",
+            DiscordRelay.formatPlayerChat("⛨ Mythic Spunky11791 the Blessed", "hello", false));
+    }
+
+    @Test
+    void runtimeStatusRetainsPlayerCountsWhenDiscordRelayIsUnavailable(@TempDir Path temporaryDirectory)
+        throws Exception {
+        BridgeConfigStore store = new BridgeConfigStore(temporaryDirectory.resolve("chromabridge.toml"));
+        store.load();
+        try (BridgeRuntime runtime = new BridgeRuntime(store, ignored -> { }, ignored -> { })) {
+            runtime.updatePlayerStatus(List.of("Ada", "Grace"), 12);
+
+            BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
+
+            assertTrue(status.relayEnabled());
+            assertFalse(status.connected());
+            assertEquals(-1, status.gatewayPing());
+            assertNull(status.guildName());
+            assertNull(status.channelName());
+            assertEquals(2, status.onlinePlayers());
+            assertEquals(12, status.maxPlayers());
+        }
+    }
+
+    @Test
+    void legacyItemCardToggleIsIgnoredAndRemoved(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        Files.createDirectories(configPath.getParent());
+        Files.writeString(configPath, "enable_item_cards = false\nuse_view_details_button = true\n");
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+        BridgeConfig loaded = store.load();
+        BridgeConfig reloaded = new BridgeConfigStore(configPath).load();
+        String persistedToml = Files.readString(configPath);
+        assertTrue(loaded.useViewDetailsButton());
+        assertTrue(reloaded.useViewDetailsButton());
+        assertFalse(reloaded.debugItemCards());
+        assertFalse(persistedToml.contains("enable_item_cards"), persistedToml);
+        assertTrue(persistedToml.contains("debug_item_cards = false"), persistedToml);
+    }
+
+    @Test
+    void connectionNoticeAndFooterSettingsLoadFromConfig(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        Files.createDirectories(configPath.getParent());
+        Files.writeString(configPath,
+            "announce_connection_status = false\nfooter_note = \"Configured footer\"\n");
+
+        BridgeConfig config = new BridgeConfigStore(configPath).load();
+
+        assertFalse(config.announceConnectionStatus());
+        assertEquals("Configured footer", config.footerNote());
+    }
+
+    @Test
+    void connectionNoticesDefaultOffAndPersistFalse(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        BridgeConfig config = new BridgeConfigStore(configPath).load();
+        assertFalse(config.announceConnectionStatus());
+        assertTrue(Files.readString(configPath).contains("announce_connection_status = false"));
+    }
+
+    @Test
+    void discordCommandDefaultsEnabledAndPreservesInviteUrl(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        Files.createDirectories(configPath.getParent());
+        Files.writeString(configPath, "invite_url = \"https://example.test/invite\"\n");
+
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+        BridgeConfig loaded = store.load();
+        assertTrue(loaded.enableDiscordCommand());
+        assertEquals("https://example.test/invite", loaded.inviteUrl());
+        assertTrue(Files.readString(configPath).contains("enable_discord_command = true"));
+
+        store.setDiscordCommandEnabled(false);
+        BridgeConfig reloaded = new BridgeConfigStore(configPath).load();
+        assertFalse(reloaded.enableDiscordCommand());
+        assertEquals("https://example.test/invite", reloaded.inviteUrl());
+    }
+
+    @Test
+    void lifecycleAndStatusEmbedsUseRequestedTextAndColors() {
+        var joined = DiscordRelay.buildPlayerEventEmbed("Spunky11791", "join",
+            "https://example.test/head.png", "ignored", 0x57F287);
+        var left = DiscordRelay.buildPlayerEventEmbed("Spunky11791", "leave",
+            "https://example.test/head.png", "ignored", 0xED4245);
+        var online = DiscordRelay.buildStatusEmbed(List.of("Ada", "Grace"), 12, true);
+        var emptyOnline = DiscordRelay.buildStatusEmbed(List.of(), 12, true);
+        var offline = DiscordRelay.buildStatusEmbed(List.of("Ada"), 12, false);
+        var item = DiscordRelay.buildItemEmbed("Spunky11791", "https://example.test/head.png",
+            new ItemCard("Vaulterite Shatterer", "vault:vaulterite_shatterer", 1,
+                "Unique", 0xFF55FF, List.of("Mining Speed: 9"), "full details"));
+        var itemWithFooter = DiscordRelay.buildItemEmbed("Ada", null,
+            new ItemCard("Pickaxe", "minecraft:diamond_pickaxe", 1, "Rare", 0x55AAFF, List.of(), "details"),
+            "Configured footer");
+        var onlineWithFooter = DiscordRelay.buildStatusEmbed(List.of("Ada"), 12, true, "Configured footer");
+        var eventWithFooter = DiscordRelay.buildPlayerEventEmbed(
+            "Ada", "death", null, "fell", 0xED4245, "Configured footer");
+
+        var joinedAuthor = java.util.Objects.requireNonNull(joined.getAuthor());
+        var joinedColor = java.util.Objects.requireNonNull(joined.getColor());
+        var leftAuthor = java.util.Objects.requireNonNull(left.getAuthor());
+        var leftColor = java.util.Objects.requireNonNull(left.getColor());
+        var onlineColor = java.util.Objects.requireNonNull(online.getColor());
+        var onlineDescription = java.util.Objects.requireNonNull(online.getDescription());
+        var offlineColor = java.util.Objects.requireNonNull(offline.getColor());
+
+        assertEquals("Spunky11791 joined the game", joinedAuthor.getName());
+        assertEquals("https://example.test/head.png", joinedAuthor.getIconUrl());
+        assertEquals(0x57F287, joinedColor.getRGB() & 0xFFFFFF);
+        assertNull(joined.getTitle());
+        assertNull(joined.getDescription());
+        assertEquals("Spunky11791 left the game", leftAuthor.getName());
+        assertEquals(0xED4245, leftColor.getRGB() & 0xFFFFFF);
+        assertEquals("Online [2/12]", online.getTitle());
+        assertEquals("Ada\nGrace", onlineDescription);
+        assertEquals(0x57F287, onlineColor.getRGB() & 0xFFFFFF);
+        assertEquals("Online [0/12]", emptyOnline.getTitle());
+        assertEquals("No players online", emptyOnline.getDescription());
+        assertEquals("Offline [0/12]", offline.getTitle());
+        assertEquals("Server stopped", offline.getDescription());
+        assertEquals(0xED4245, offlineColor.getRGB() & 0xFFFFFF);
+        assertEquals("Spunky11791", java.util.Objects.requireNonNull(item.getAuthor()).getName());
+        assertEquals("Vaulterite Shatterer • Unique", item.getTitle());
+        assertNull(item.getDescription());
+        assertEquals(0xFF55FF, java.util.Objects.requireNonNull(item.getColor()).getRGB() & 0xFFFFFF);
+        assertTrue(item.getFields().isEmpty());
+        assertEquals("Configured footer", java.util.Objects.requireNonNull(itemWithFooter.getFooter()).getText());
+        assertEquals("Configured footer", java.util.Objects.requireNonNull(onlineWithFooter.getFooter()).getText());
+        assertEquals("Configured footer", java.util.Objects.requireNonNull(eventWithFooter.getFooter()).getText());
+    }
+
+    @Test
+    void statusTitleMatchingAcceptsOnlyModernStatusTitles() {
+        assertTrue(DiscordRelay.isStatusTitle("Online [2/12]"));
+        assertTrue(DiscordRelay.isStatusTitle("Offline [0/12]"));
+        assertFalse(DiscordRelay.isStatusTitle("Connected"));
+        assertFalse(DiscordRelay.isStatusTitle("Disconnected"));
+        assertFalse(DiscordRelay.isStatusTitle("Server is unavailable"));
+        assertFalse(DiscordRelay.isStatusTitle("Server started"));
+        assertFalse(DiscordRelay.isStatusTitle("Server stopped"));
+        assertFalse(DiscordRelay.isStatusTitle(null));
+    }
+
+    @Test
+    void footerIsAppendedWithinTheRequestedMessageLimit() {
+        assertEquals("message\n\nnote", DiscordRelay.appendFooter("message", "note", 32));
+        assertEquals("note", DiscordRelay.appendFooter("message", "note", 4));
+        assertEquals("message", DiscordRelay.appendFooter("message", "", 32));
+        assertEquals("", DiscordRelay.appendFooter("message", "note", 0));
+    }
+
+    @Test
+    void groupedChatKeepsEachMessageOnItsOwnLine() {
+        assertEquals("first message\nsecond message",
+            DiscordRelay.formatGroupedChat(List.of("first message", "second message")));
+    }
+
+    @Test
+    void ansiTooltipIncludesVisibleBrightBlackGrayCode() {
+        String colored = AnsiText.codeBlock(AnsiText.colorize("tooltip", 0x555555)
+            + AnsiText.colorize(" dark RGB", 0x30004A), 1800);
+
+        assertTrue(colored.startsWith("```ansi\n\u001b[0;37m"));
+        assertTrue(colored.contains("\u001b[0;34m dark RGB"));
+        assertFalse(colored.contains("\u001b[0;30m"));
+        assertFalse(colored.contains("\u001b[1;30m"));
+    }
+
+    @Test
+    void statusAndPresenceShowConfiguredMaximumEvenWithNobodyOnline() {
+        var empty = DiscordRelay.buildStatusEmbed(List.of(), 4, true);
+        var one = DiscordRelay.buildStatusEmbed(List.of("Ada"), 4, true);
+        var stopped = DiscordRelay.buildStatusEmbed(List.of("Ada"), 4, false);
+
+        assertEquals("Online [0/4]", empty.getTitle());
+        assertEquals("Online [1/4]", one.getTitle());
+        assertEquals("Offline [0/4]", stopped.getTitle());
+        assertEquals("Online [0/4]", DiscordRelay.presenceText(List.of(), 4));
+        assertEquals("Online [1/4]", DiscordRelay.presenceText(List.of("Ada"), 4));
+        assertEquals(4, DiscordRelay.statusMaximum(4, 0));
+        assertEquals(5, DiscordRelay.statusMaximum(4, 5));
+    }
+
+    @Test
+    void playerAvatarUsesMcHeadsUuidAndUsernameUrls() {
+        java.util.UUID playerId = java.util.UUID.fromString("12345678-1234-5678-9abc-def012345678");
+
+        assertEquals("https://mc-heads.net/avatar/12345678123456789abcdef012345678/64",
+            MojangAvatarCache.resolve(playerId, "Spunky11791").join());
+        assertEquals("https://mc-heads.net/avatar/Spunky11791/64",
+            MojangAvatarCache.resolve(null, "Spunky11791").join());
+        assertNull(MojangAvatarCache.resolve(null, "bad username").join());
+    }
+
+    @Test
+    void itemDetailsCacheIsBoundedAndExpires() {
+        ItemDetailsCache cache = new ItemDetailsCache(1, 60_000);
+        String firstKey = cache.store(new ItemCard("First", "test:first", 1, 0xFFFFFF, List.of(), "details"));
+        String secondKey = cache.store(new ItemCard("Second", "test:second", 1, 0xFFFFFF, List.of(), "more"));
+
+        assertTrue(cache.get(firstKey).isEmpty());
+        assertEquals("Second", cache.get(secondKey).orElseThrow().title());
+        assertTrue(cache.size() <= 1);
+    }
+
+    @Test
+    void localeCatalogMatchesClientLocaleAndFallback() {
+        assertEquals(17, BridgeTranslations.supportedLocales().size());
+        assertEquals("Jugadores conectados: Ada",
+            BridgeTranslations.text("es_mx", "en_us", "players_online", "Ada"));
+        assertEquals("Online players: Ada",
+            BridgeTranslations.text("xx_zz", "en_us", "players_online", "Ada"));
+        assertEquals("de_de", BridgeTranslations.selectLocale("de-DE", "en_us"));
+    }
+
+
+    private static ItemLinkResolver.Candidate candidate(String card, String... names) {
+        return new ItemLinkResolver.Candidate(List.of(names),
+            () -> new ItemCard(card, "test:" + card, 1, 0xFFFFFF, List.of(), card));
+    }
+
+    @Test
+    void linkedHoverCardsWinOverLabelFallback() {
+        ItemCard linked = new ItemCard("Linked", "test:linked", 1, 0xFFFFFF, List.of(), "linked");
+
+        List<ItemCard> cards = ItemLinkResolver.resolve(List.of(linked, linked),
+            List.of("[Other]"), List.of(candidate("Other", "Other")), List.of());
+
+        assertEquals(List.of(linked), cards);
+    }
+
+    @Test
+    void bracketLabelRefusesAmbiguousDifferentItems() {
+        List<ItemCard> cards = ItemLinkResolver.resolve(List.of(),
+            List.of("<Mythic Spunky11791 the Blessed> [Vaulterite Shatterer]", "[Vaulterite Shatterer]"),
+            List.of(candidate("OffHand", "Vaulterite Shatterer"), candidate("Slot", "Vaulterite Shatterer")),
+            List.of());
+
+        assertTrue(cards.isEmpty());
+    }
+
+    @Test
+    void bracketLabelCanMatchExactTooltipLinesAfterNames() {
+        ItemLinkResolver.Candidate candidate = new ItemLinkResolver.Candidate(
+            List.of("Mystery Tool"), List.of("+23% Item Quantity", "Soul Quantity"),
+            () -> new ItemCard("Mystery Tool", "mod:mystery_tool", 1, 0xFFFFFF, List.of(), "tooltip"));
+
+        List<ItemCard> cards = ItemLinkResolver.resolve(List.of(), List.of("[+23% Item Quantity]"),
+            List.of(candidate), List.of());
+
+        assertEquals(1, cards.size());
+        assertEquals("Mystery Tool", cards.get(0).title());
+    }
+
+    @Test
+    void itemNameMatchesTakePriorityOverTooltipLineMatches() {
+        ItemLinkResolver.Candidate nameMatch = candidate("Named Item", "Exact Label");
+        ItemLinkResolver.Candidate tooltipMatch = new ItemLinkResolver.Candidate(
+            List.of("Other Item"), List.of("Exact Label"),
+            () -> new ItemCard("Other Item", "mod:other", 1, 0xFFFFFF, List.of(), "tooltip"));
+
+        List<ItemCard> cards = ItemLinkResolver.resolve(List.of(), List.of("[Exact Label]"),
+            List.of(nameMatch, tooltipMatch), List.of());
+
+        assertEquals(1, cards.size());
+        assertEquals("Named Item", cards.get(0).title());
+    }
+
+    @Test
+    void labelNormalizationIgnoresFormattingBracketsCaseAndSpacing() {
+        assertEquals("vaulterite shatterer", ItemLinkResolver.normalize("\u00a76[ Vaulterite   Shatterer ]"));
+        assertEquals(1, ItemLinkResolver.resolve(List.of(), List.of("[VAULTERITE shatterer]"),
+            List.of(candidate("Item", "\u00a7bVaulterite Shatterer")), List.of()).size());
+        assertTrue(ItemLinkResolver.resolve(List.of(), List.of("[item]"),
+            List.of(candidate("Item", "item")), List.of()).isEmpty());
+        assertTrue(ItemLinkResolver.resolve(List.of(), List.of("no brackets"),
+            List.of(candidate("Item", "no brackets")), List.of()).isEmpty());
+    }
+
+    @Test
+    void textOnlyHoverCardsAreUsedOnlyWhenNothingElseMatches() {
+        ItemCard textCard = new ItemCard("Etching: Spendthrift", "etching", 1, 0xFF55FF, List.of(), "text");
+
+        assertEquals(List.of(textCard), ItemLinkResolver.resolve(List.of(), List.of("[Etching: Spendthrift]"),
+            List.of(), List.of(textCard)));
+        assertEquals("Held", ItemLinkResolver.resolve(List.of(), List.of("[Etching: Spendthrift]"),
+            List.of(candidate("Held", "Etching: Spendthrift")), List.of(textCard)).get(0).title());
+    }
+
+    @Test
+    void resolverReturnsAtMostThreeDistinctCards() {
+        List<ItemLinkResolver.Candidate> candidates = List.of(candidate("A", "a"), candidate("B", "b"),
+            candidate("C", "c"), candidate("D", "d"));
+
+        assertEquals(3, ItemLinkResolver.resolve(List.of(), List.of("[a] [b] [c] [d]"), candidates, List.of()).size());
+    }
+
+    @Test
+    void tooltipTextKeepsPerSegmentColorsAndVisibleGray() {
+        List<List<TooltipText.Segment>> lines = List.of(
+            List.of(new TooltipText.Segment("Level: ", 0xFFFFFF), new TooltipText.Segment("50", 0x55FFFF)),
+            List.of(new TooltipText.Segment("Repairs", 0x555555)),
+            List.of(new TooltipText.Segment("plain", -1)));
+
+        assertEquals("Level: 50\nRepairs\nplain", TooltipText.plain(lines));
+        String ansi = TooltipText.ansi(lines);
+        assertTrue(ansi.contains("\u001b[1;36m50"));
+        assertTrue(ansi.contains("\u001b[0;37mRepairs"));
+        assertTrue(ansi.contains("\u001b[1;37mplain"));
+    }
+
+    @Test
+    void typedTooltipLinesKeepOrderAndIndependentSegmentColors() {
+        List<TooltipText.Line> lines = List.of(
+            new TooltipText.Line(List.of(new TooltipText.Segment("+3.67% Cooldown Speed", 0x55FFFF))),
+            new TooltipText.Line(List.of(new TooltipText.Segment("Grows with your level", 0xAAAAAA))),
+            new TooltipText.Line(List.of(new TooltipText.Segment("Tier 2", 0xFFFF55),
+                new TooltipText.Segment(" Blue", 0x5555FF))));
+
+        assertEquals("+3.67% Cooldown Speed\nGrows with your level\nTier 2 Blue", TooltipText.plainLines(lines));
+        String ansi = TooltipText.ansiLines(lines);
+        assertTrue(ansi.indexOf("Cooldown Speed") < ansi.indexOf("Grows with your level"));
+        assertTrue(ansi.indexOf("Grows with your level") < ansi.indexOf("Tier 2"));
+        assertTrue(ansi.contains("\u001b[1;36m+3.67% Cooldown Speed"));
+        assertTrue(ansi.contains("\u001b[1;33mTier 2"));
+        assertTrue(ansi.contains("\u001b[1;34m Blue"));
+    }
+
+    @Test
+    void tooltipTextConvertsLegacyColorsAndStripsCodesFromPlainText() {
+        List<List<TooltipText.Segment>> lines = List.of(List.of(
+            new TooltipText.Segment("before \u00a70black \u00a78dark \u00a71blue \u00a7baqua \u00a7rreset", 0xFFFFFF)));
+
+        String plain = TooltipText.plain(lines);
+        String ansi = TooltipText.ansi(lines);
+
+        assertEquals("before black dark blue aqua reset", plain);
+        assertTrue(ansi.contains("\u001b[0;37mblack"));
+        assertTrue(ansi.contains("\u001b[0;37mdark"));
+        assertTrue(ansi.contains("\u001b[0;34mblue"));
+        assertTrue(ansi.contains("\u001b[1;36maqua"));
+        assertTrue(ansi.contains("\u001b[1;37mreset"));
+        assertFalse(ansi.contains("\u00a7"));
+        assertFalse(ansi.contains("\u001b[0;30m"));
+    }
+
+    @Test
+    void tooltipTextConvertsHexLegacyColorAndResetWithoutLeakingCodes() {
+        String hexAqua = "\u00a7x\u00a75\u00a75\u00a7f\u00a7f\u00a7f\u00a7f";
+        List<List<TooltipText.Segment>> lines = List.of(List.of(
+            new TooltipText.Segment("hex " + hexAqua + "Aqua\u00a7r Base", 0xAA0000)));
+
+        String plain = TooltipText.plain(lines);
+        String ansi = TooltipText.ansi(lines);
+
+        assertEquals("hex Aqua Base", plain);
+        assertTrue(ansi.contains("\u001b[1;36mAqua"));
+        assertTrue(ansi.contains("\u001b[1;31m Base"));
+        assertFalse(ansi.contains("\u00a7"));
+        assertFalse(ansi.contains("\u001b[0;30m"));
+    }
+
+    @Test
+    void commonClassesDoNotUseReflection() throws Exception {
+        Path classes = Path.of(ItemLinkResolver.class.getProtectionDomain().getCodeSource().getLocation().toURI());
+        if (!Files.isDirectory(classes)) {
+            return;
+        }
+        try (var files = Files.walk(classes)) {
+            for (Path file : files.filter(path -> path.toString().endsWith(".class")).toList()) {
+                String bytecode = new String(Files.readAllBytes(file), java.nio.charset.StandardCharsets.ISO_8859_1);
+                assertFalse(bytecode.contains("java/lang/reflect/Method"), file + " uses reflection");
+                assertFalse(bytecode.contains("getDeclaredField"), file + " uses reflection");
+            }
+        }
+    }
+
+    private static net.dv8tion.jda.api.utils.messages.MessageCreateData cardPayload(
+        String author, String avatar, ItemCard card
+    ) {
+        return new net.dv8tion.jda.api.utils.messages.MessageCreateBuilder()
+            .setEmbeds(DiscordRelay.buildItemEmbed(author, avatar, card, "footer"))
+            .setComponents(net.dv8tion.jda.api.interactions.components.ActionRow.of(
+                DiscordRelay.detailsButton(java.util.UUID.randomUUID().toString())))
+            .build();
+    }
+
+    @Test
+    void itemCardPayloadBuildsWithThreeLinesAndDetailsButton() {
+        ItemCard card = new ItemCard("Vaulterite Shatterer", "the_vault:pickaxe", 1, "Mythic", 0xFFFF55,
+            List.of(), "Level: 50", "\u001b[1;37mLevel: 50\u001b[0m");
+
+        var payload = cardPayload("Spunky11791", "https://mc-heads.net/avatar/Spunky11791/64", card);
+        var embed = payload.getEmbeds().get(0);
+
+        assertEquals("Spunky11791", java.util.Objects.requireNonNull(embed.getAuthor()).getName());
+        assertEquals("Vaulterite Shatterer • Mythic", embed.getTitle());
+        assertNull(embed.getDescription());
+        assertEquals(0xFFFF55, java.util.Objects.requireNonNull(embed.getColor()).getRGB() & 0xFFFFFF);
+        assertEquals(1, payload.getComponents().size());
+        assertEquals(net.dv8tion.jda.api.interactions.components.buttons.ButtonStyle.PRIMARY,
+            DiscordRelay.detailsButton("test").getStyle());
+    }
+
+    @Test
+    void itemCardEmbedNeverViolatesJdaValidationForEmptyOrOversizedFields() {
+        ItemCard blank = new ItemCard("", "", 0, "", 0, null, null, null);
+        ItemCard huge = new ItemCard("T".repeat(500), "x", 1, "R".repeat(9000), 0xFFFFFF, List.of(), "d", "");
+
+        for (String avatar : new String[] {null, "", "not a url", "http://insecure", "https://" + "a".repeat(3000)}) {
+            for (String author : new String[] {null, "", "   ", "A".repeat(400)}) {
+                var embedBlank = cardPayload(author, avatar, blank).getEmbeds().get(0);
+                assertEquals("Unknown item • Common", embedBlank.getTitle());
+                assertNull(embedBlank.getDescription());
+                assertTrue(java.util.Objects.requireNonNull(embedBlank.getAuthor()).getName().length() <= 256);
+                var embedHuge = cardPayload(author, avatar, huge).getEmbeds().get(0);
+                assertTrue(java.util.Objects.requireNonNull(embedHuge.getTitle()).length() <= 256);
+                assertNull(embedHuge.getDescription());
+            }
+        }
+    }
+
+    @Test
+    void barelabelLinesAreSkippedWhenACardEmbedCarriesTheItem() {
+        assertTrue(DiscordRelay.onlyItemLabels("[Vaulterite Shatterer]"));
+        assertTrue(DiscordRelay.onlyItemLabels("  [A] [B] "));
+        assertFalse(DiscordRelay.onlyItemLabels("look at [Vaulterite Shatterer]"));
+        assertFalse(DiscordRelay.onlyItemLabels("hello"));
+    }
+
+    @Test
+    void inlineCardKeepsTooltipColorsWhenAvailable() {
+        ItemCard card = new ItemCard("Pick", "x:pick", 1, "Rare", 0x55FFFF, List.of(), "Level: 50",
+            "\u001b[1;36mLevel: 50\u001b[0m");
+
+        assertTrue(DiscordRelay.inlineCard(card, 500).startsWith("```ansi\n\u001b[1;36mLevel: 50"));
+        assertEquals(DiscordRelay.inlineCardBlocks(card, 500), DiscordRelay.ephemeralCardBlocks(card, 500));
+        assertTrue(DiscordRelay.inlineCard(new ItemCard("Pick", "x:pick", 1, "Rare", 0x55FFFF, List.of(), "d"), 500)
+            .contains("[Pick"));
+    }
+
+    private static net.dv8tion.jda.api.entities.Message pin(long id, long authorId, String title) {
+        var author = (net.dv8tion.jda.api.entities.User) java.lang.reflect.Proxy.newProxyInstance(
+            CommonCoreTest.class.getClassLoader(), new Class<?>[] {net.dv8tion.jda.api.entities.User.class},
+            (proxy, method, arguments) -> method.getName().equals("getIdLong") ? (Object) authorId : null);
+        var embeds = title == null ? List.<net.dv8tion.jda.api.entities.MessageEmbed>of()
+            : List.of(new net.dv8tion.jda.api.EmbedBuilder().setTitle(title).setDescription("x").build());
+        return (net.dv8tion.jda.api.entities.Message) java.lang.reflect.Proxy.newProxyInstance(
+            CommonCoreTest.class.getClassLoader(), new Class<?>[] {net.dv8tion.jda.api.entities.Message.class},
+            (proxy, method, arguments) -> switch (method.getName()) {
+                case "getIdLong" -> (Object) id;
+                case "getId" -> Long.toString(id);
+                case "getAuthor" -> author;
+                case "getEmbeds" -> embeds;
+                case "getContentRaw" -> "";
+                default -> null;
+            });
+    }
+
+    @Test
+    void pinnedStatusUsesOneBotOwnedPinAndNeverTouchesUserPins() {
+        long bot = 7;
+        var userPin = pin(1, 99, "Online [1/4]");
+        var oldStatus = pin(2, bot, "Online [0/4]");
+        var newerStatus = pin(3, bot, "Offline [0/4]");
+        var legacyStatus = pin(4, bot, "Server is unavailable");
+        var userLegacyPin = pin(5, 99, "Server is unavailable");
+        List<net.dv8tion.jda.api.entities.Message> pins = List.of(
+            userPin, oldStatus, newerStatus, legacyStatus, userLegacyPin);
+
+        assertEquals(2, DiscordRelay.selectStatusPin(pins, bot, null).getIdLong());
+        assertEquals(3, DiscordRelay.selectStatusPin(pins, bot, "3").getIdLong());
+        assertEquals(2, DiscordRelay.selectStatusPin(pins, bot, "1").getIdLong());
+        assertEquals(List.of(newerStatus), DiscordRelay.duplicateStatusPins(pins, bot, 2));
+        assertEquals(List.of(legacyStatus), DiscordRelay.legacyBotPins(pins, bot));
+        assertNull(DiscordRelay.selectStatusPin(List.of(userPin, legacyStatus, userLegacyPin), bot, null));
+    }
+
+    @Test
+    void playerNamesKeepRankPrefixAndSuffixAndStripFormatting() {
+        assertEquals("Mythic Spunky11791 the Blessed",
+            PlayerNames.display("\u00a76Mythic \u00a7bSpunky11791\u00a7r the\nBlessed", "Spunky11791"));
+        assertEquals("Spunky11791", PlayerNames.display("  \u00a7r ", "Spunky11791"));
+        assertEquals("Player", PlayerNames.display(null, null));
+        assertEquals(80, PlayerNames.display("x".repeat(200), "p").length());
+    }
+
+    @Test
+    void rarityPrefersModThenNameColorThenVanilla() {
+        var mod = ItemRarity.resolve("OMEGA", 0xFF55FF, 0xFFFF55, "COMMON", 0xFFFFFF, true);
+        assertEquals("Omega", mod.name());
+        assertEquals(0xFF55FF, mod.rgb());
+
+        var vaultYellow = ItemRarity.resolve(null, null, 0xFFFF55, "COMMON", 0xFFFFFF, true);
+        assertEquals("Rare", vaultYellow.name());
+        assertEquals(0xFFFF55, vaultYellow.rgb());
+        assertEquals("Common", ItemRarity.resolve(null, null, 0x55FFFF, "COMMON", 0xFFFFFF, true).name());
+        assertEquals("Epic", ItemRarity.resolve(null, null, 0xFF55FF, "COMMON", 0xFFFFFF, true).name());
+        assertEquals("Omega", ItemRarity.resolve(null, null, 0x55FF55, "COMMON", 0xFFFFFF, true).name());
+        assertEquals("Unique", ItemRarity.resolve(null, null, 0xED7B24, "COMMON", 0xFFFFFF, true).name());
+        assertEquals("Special", ItemRarity.resolve(null, null, 0xF48FB1, "COMMON", 0xFFFFFF, true).name());
+        assertEquals("Chaotic", ItemRarity.resolve(null, null, 0x9B51FF, "COMMON", 0xFFFFFF, true).name());
+
+        var otherMod = ItemRarity.resolve(null, null, 0xFFFF55, "UNCOMMON", 0xFFFF55, false);
+        assertEquals("Uncommon", otherMod.name());
+        assertEquals(0xFFFF55, otherMod.rgb());
+        var vanilla = ItemRarity.resolve(null, null, null, "RARE", 0x55FFFF, false);
+        assertEquals("Rare", vanilla.name());
+        assertEquals(0x55FFFF, vanilla.rgb());
+    }
+
+    @Test
+    void tooltipMergeDropsDuplicateLinesAndRespectsLimits() {
+        List<List<TooltipText.Segment>> base = List.of(
+            List.of(new TooltipText.Segment("Level: 50", 0x55FFFF)),
+            List.of(new TooltipText.Segment("Looting III", 0xAAAAAA)));
+        List<List<TooltipText.Segment>> extra = List.of(
+            List.of(new TooltipText.Segment("level: 50", 0xFFFFFF)),
+            List.of(new TooltipText.Segment("Capacity: 0", 0x55FFFF)));
+
+        var merged = TooltipMerge.merge(base, extra);
+
+        assertEquals(List.of("Level: 50", "Looting III", "Capacity: 0"),
+            merged.stream().map(line -> TooltipText.plain(List.of(line))).toList());
+        assertTrue(TooltipMerge.hasLineStarting(merged, "capacity"));
+        List<List<TooltipText.Segment>> many = new java.util.ArrayList<>();
+        for (int index = 0; index < 200; index++) {
+            many.add(List.of(new TooltipText.Segment("line " + index, 0xFFFFFF)));
+        }
+        assertEquals(TooltipMerge.MAX_LINES, TooltipMerge.merge(many, List.of()).size());
+    }
+
+    @Test
+    void preferredEnchantmentLineRecolorsExistingTooltipWithoutDuplicatingIt() {
+        List<List<TooltipText.Segment>> tooltip = List.of(
+            List.of(new TooltipText.Segment("Item", 0xFFFFFF)),
+            List.of(new TooltipText.Segment("Looting III", 0xAA00AA)));
+        List<List<TooltipText.Segment>> enchantments = List.of(
+            List.of(new TooltipText.Segment("Looting III", 0xAAAAAA)),
+            List.of(new TooltipText.Segment("Fortune III", 0xAAAAAA)));
+
+        List<List<TooltipText.Segment>> merged = TooltipMerge.mergeWithPreferredDuplicates(tooltip, enchantments);
+        String ansi = TooltipText.ansi(merged);
+
+        assertEquals(List.of("Item", "Looting III", "Fortune III"),
+            merged.stream().map(line -> TooltipText.plain(List.of(line))).toList());
+        assertEquals(1, ansi.split("Looting III", -1).length - 1);
+        assertTrue(ansi.contains("\u001b[0;37mLooting III"));
+    }
+
+    @Test
+    void deepItemDataReadsNestedValuesAndSkipsNoise() {
+        java.util.Map<String, Object> roll = new java.util.LinkedHashMap<>();
+        roll.put("attribute", "apotheosis:crit_chance");
+        roll.put("value", 0.25f);
+        java.util.Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("craftingPotential", 7);
+        root.put("owner_uuid", "12345678-1234-5678-9abc-def012345678");
+        root.put("UUID", new int[] {1, 2, 3, 4}.length > 0 ? DeepItemData.Blob.INSTANCE : null);
+        root.put("critChance", 0.25f);
+        root.put("rolls", List.of(roll));
+        root.put("tag", "ignored");
+        root.put("Damage", 12);
+        root.put("soulbound", true);
+
+        List<String> lines = DeepItemData.lines(root).stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+
+        assertTrue(lines.contains("Crafting Potential: 7"));
+        assertTrue(lines.contains("Crit Chance: 25%"));
+        assertTrue(lines.contains("Soulbound: Yes"));
+        assertTrue(lines.contains("Rolls:"));
+        assertTrue(lines.contains("  Attribute: Crit Chance"));
+        assertTrue(lines.stream().noneMatch(line -> line.contains("12345678") || line.startsWith("Damage")
+            || line.startsWith("Tag") || line.startsWith("U")));
+    }
+
+    @Test
+    void deepItemDataHumanizesDottedTranslationKeysAcrossNamespaces() {
+        java.util.Map<String, Object> root = new java.util.LinkedHashMap<>();
+        root.put("the_vault.gear_attribute.effect_avoidance.avoidance", 0.25f);
+        root.put("examplemod.combat_attribute.critical_chance", "examplemod.combat_attribute.critical_chance");
+
+        List<String> lines = DeepItemData.lines(root).stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+
+        assertTrue(lines.contains("Gear Attribute Effect Avoidance: 0.25"));
+        assertTrue(lines.contains("Combat Attribute Critical Chance: Combat Attribute Critical Chance"));
+    }
+}

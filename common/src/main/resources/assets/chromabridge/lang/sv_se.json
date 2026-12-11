@@ -1,0 +1,11 @@
+{
+  "join": "{0} anslöt till servern.",
+  "leave": "{0} lämnade servern.",
+  "death": "{0} dog: {1}",
+  "advancement": "{0} slutförde {1}",
+  "players_empty": "Inga spelare är online.",
+  "players_online": "Spelare online: {0}",
+  "connection_down": "Discord-anslutningen bröts.",
+  "connection_up": "Discord-anslutningen återställdes.",
+  "view_details": "Visa detaljer"
+}

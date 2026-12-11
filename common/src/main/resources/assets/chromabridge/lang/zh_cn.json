@@ -1,0 +1,11 @@
+{
+  "join": "{0} 加入了服务器。",
+  "leave": "{0} 离开了服务器。",
+  "death": "{0} 死亡了：{1}",
+  "advancement": "{0} 完成了进度 {1}",
+  "players_empty": "当前没有玩家在线。",
+  "players_online": "在线玩家：{0}",
+  "connection_down": "Discord 中继已断开。",
+  "connection_up": "Discord 中继已重新连接。",
+  "view_details": "查看详情"
+}

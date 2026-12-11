@@ -1,0 +1,11 @@
+{
+  "join": "{0} è entrato nel server.",
+  "leave": "{0} ha lasciato il server.",
+  "death": "{0} è morto: {1}",
+  "advancement": "{0} ha completato {1}",
+  "players_empty": "Non ci sono giocatori online.",
+  "players_online": "Giocatori online: {0}",
+  "connection_down": "Il collegamento a Discord è stato interrotto.",
+  "connection_up": "Il collegamento a Discord è stato ripristinato.",
+  "view_details": "Mostra dettagli"
+}

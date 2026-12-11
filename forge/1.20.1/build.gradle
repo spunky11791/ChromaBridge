@@ -1,0 +1,113 @@
+plugins {
+    id 'java'
+    id 'net.minecraftforge.gradle' version '[7.0.3,8)'
+    id 'net.minecraftforge.renamer' version '[1.1.1,2.0)'
+}
+
+version = mod_version
+group = mod_group
+
+base {
+    archivesName = 'chromabridge-forge-1.20.1'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+configurations {
+    commonBundle
+}
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+
+    runs {
+        configureEach {
+            workingDir = layout.projectDirectory.dir('run')
+            systemProperty 'forge.enabledGameTestNamespaces', 'chromabridge'
+        }
+
+        register('server') {
+            args '--nogui'
+        }
+
+        register('gameTestServer')
+    }
+}
+
+repositories {
+    minecraft.mavenizer(it)
+    maven fg.forgeMaven
+    maven fg.minecraftLibsMaven
+    mavenCentral()
+}
+
+dependencies {
+    implementation minecraft.dependency("net.minecraftforge:forge:${minecraft_version}-${forge_version}")
+    implementation('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+}
+
+def commonRuntimeDir = layout.buildDirectory.dir('generated/commonRuntime')
+def expandCommonRuntime = tasks.register('expandCommonRuntime', Sync) {
+    dependsOn configurations.commonBundle.buildDependencies
+    from {
+        configurations.commonBundle.collect {
+            zipTree(it).matching {
+                include 'com/spunky/chromabridge/**'
+            }
+        }
+    }
+    into commonRuntimeDir
+}
+sourceSets.main.output.dir(commonRuntimeDir, builtBy: expandCommonRuntime)
+
+def copyGameTestStructures = tasks.register('copyGameTestStructures', Copy) {
+    from 'src/gametest/resources'
+    into layout.projectDirectory.dir('run/gameteststructures')
+}
+tasks.configureEach {
+    if (name == 'runGameTestServer') {
+        dependsOn copyGameTestStructures
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') {
+        expand version: project.version
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    dependsOn configurations.commonBundle.buildDependencies
+    exclude 'META-INF/versions/**'
+    exclude 'com/electronwill/nightconfig/**'
+    from {
+        configurations.commonBundle.collect {
+            zipTree(it).matching {
+                exclude 'META-INF/versions/**'
+                exclude 'com/electronwill/nightconfig/**'
+            }
+        }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+// Legacy Forge runs on SRG names, so the published jar must be renamed from the official names.
+renamer.mappings.from minecraft.dependency.toSrgFile
+renamer.classes(tasks.named('jar', Jar)) {
+    map.from minecraft.dependency.toSrgFile
+    archiveClassifier = ''
+}
+tasks.named('assemble') { dependsOn tasks.named('renameJar') }
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}

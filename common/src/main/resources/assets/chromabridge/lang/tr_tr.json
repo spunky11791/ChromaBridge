@@ -1,0 +1,11 @@
+{
+  "join": "{0} sunucuya katıldı.",
+  "leave": "{0} sunucudan ayrıldı.",
+  "death": "{0} öldü: {1}",
+  "advancement": "{0}, {1} başarımını tamamladı",
+  "players_empty": "Çevrimiçi oyuncu yok.",
+  "players_online": "Çevrimiçi oyuncular: {0}",
+  "connection_down": "Discord bağlantısı kesildi.",
+  "connection_up": "Discord bağlantısı yeniden kuruldu.",
+  "view_details": "Ayrıntıları Gör"
+}

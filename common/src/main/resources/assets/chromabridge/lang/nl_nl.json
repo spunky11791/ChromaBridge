@@ -1,0 +1,11 @@
+{
+  "join": "{0} heeft de server betreden.",
+  "leave": "{0} heeft de server verlaten.",
+  "death": "{0} is gestorven: {1}",
+  "advancement": "{0} heeft {1} voltooid",
+  "players_empty": "Er zijn geen spelers online.",
+  "players_online": "Spelers online: {0}",
+  "connection_down": "De Discord-verbinding is verbroken.",
+  "connection_up": "De Discord-verbinding is hersteld.",
+  "view_details": "Details bekijken"
+}

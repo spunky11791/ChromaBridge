@@ -1,0 +1,83 @@
+plugins {
+    id 'fabric-loom' version "${loom_version}"
+    id 'com.gradleup.shadow' version '8.3.8'
+    id 'maven-publish'
+}
+
+version = mod_version
+group = mod_group
+
+base {
+    archivesName = 'chromabridge-fabric-1.20.1'
+}
+
+repositories {
+    mavenCentral()
+}
+
+configurations {
+    commonBundle
+}
+
+dependencies {
+    minecraft "com.mojang:minecraft:${minecraft_version}"
+    mappings loom.officialMojangMappings()
+    modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    implementation('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+    runtimeOnly files(configurations.commonBundle)
+}
+
+loom {
+    mods {
+        chromabridge {
+            sourceSet sourceSets.main
+        }
+    }
+    runs {
+        gameTestServer {
+            server()
+            vmArg '-Dfabric-api.gametest'
+        }
+    }
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+    withSourcesJar()
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') {
+        expand version: project.version
+    }
+}
+
+tasks.named('jar') {
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+tasks.named('shadowJar') {
+    archiveClassifier = 'dev-shadow'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+    configurations = [project.configurations.commonBundle]
+    exclude 'META-INF/versions/**'
+    relocate 'com.electronwill.nightconfig', 'com.spunky.chromabridge.shaded.nightconfig'
+    mergeServiceFiles()
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+tasks.named('remapJar') {
+    dependsOn tasks.named('shadowJar')
+    inputFile.set(tasks.named('shadowJar').flatMap { it.archiveFile })
+}

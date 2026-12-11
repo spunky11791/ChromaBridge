@@ -1,0 +1,12 @@
+**/.gradle/
+**/build/
+**/bin/
+**/run/*
+!**/run/config/
+**/run/config/*
+!**/run/config/chromabridge.toml
+*.class
+*.jar
+*.jar.bak
+*.log
+.DS_Store

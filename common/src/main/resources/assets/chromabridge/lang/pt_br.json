@@ -1,0 +1,11 @@
+{
+  "join": "{0} entrou no servidor.",
+  "leave": "{0} saiu do servidor.",
+  "death": "{0} morreu: {1}",
+  "advancement": "{0} concluiu {1}",
+  "players_empty": "Não há jogadores online.",
+  "players_online": "Jogadores online: {0}",
+  "connection_down": "A ponte do Discord foi desconectada.",
+  "connection_up": "A ponte do Discord foi reconectada.",
+  "view_details": "Ver detalhes"
+}

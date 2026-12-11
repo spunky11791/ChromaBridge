@@ -1,0 +1,11 @@
+{
+  "join": "{0} joined the server.",
+  "leave": "{0} left the server.",
+  "death": "{0} died: {1}",
+  "advancement": "{0} completed {1}",
+  "players_empty": "No players are online.",
+  "players_online": "Online players: {0}",
+  "connection_down": "Discord relay disconnected.",
+  "connection_up": "Discord relay reconnected.",
+  "view_details": "View Details"
+}

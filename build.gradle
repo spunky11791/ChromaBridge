@@ -1,0 +1,53 @@
+plugins {
+    id 'base'
+}
+
+allprojects {
+    group = 'com.spunky.chromabridge'
+    version = '0.1.0'
+}
+
+gradle.projectsEvaluated {
+    def commonTest = project(':common').tasks.named('test').get()
+    def commonJar = project(':common').tasks.named('jar').get()
+    commonJar.mustRunAfter(commonTest)
+    commonTest.outputs.upToDateWhen { false }
+
+    def targetProjects = [
+        project(':forge:1.18.2'),
+        project(':forge:1.20.1'),
+        project(':neoforge:1.21.1'),
+        project(':fabric:1.20.1'),
+        project(':fabric:1.21.1')
+    ]
+    def delegates = targetProjects.collect { it.tasks.named('delegateBuild').get() }
+    delegates.eachWithIndex { delegate, index ->
+        delegate.dependsOn(commonTest, commonJar)
+        delegate.mustRunAfter(index == 0 ? commonJar : delegates[index - 1])
+    }
+
+    def gameTestTasks = targetProjects.collect { it.tasks.named('runGameTestServer').get() }
+    gameTestTasks.eachWithIndex { gameTest, index ->
+        gameTest.mustRunAfter(delegates.last())
+        if (index > 0) {
+            gameTest.mustRunAfter(gameTestTasks[index - 1])
+        }
+    }
+
+    tasks.register('verifyGameTests') {
+        group = 'verification'
+        description = 'Builds the full matrix, then runs each headless GameTest server sequentially.'
+        dependsOn tasks.named('build'), gameTestTasks
+    }
+}
+
+tasks.named('build') {
+    dependsOn ':common:test', ':common:jar', ':forge:1.18.2:build', ':forge:1.20.1:build',
+        ':neoforge:1.21.1:build', ':fabric:1.20.1:build', ':fabric:1.21.1:build'
+}
+
+tasks.register('verifyMatrix') {
+    group = 'verification'
+    description = 'Runs common tests, packages common, then verifies each target sequentially.'
+    dependsOn 'build'
+}

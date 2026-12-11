@@ -1,0 +1,100 @@
+plugins {
+    id 'net.minecraftforge.gradle' version '[6.0,6.2)'
+}
+
+version = mod_version
+group = mod_group
+
+base {
+    archivesName = 'chromabridge-forge-1.18.2'
+}
+
+java {
+    toolchain {
+        languageVersion = JavaLanguageVersion.of(17)
+    }
+}
+
+configurations {
+    commonBundle
+}
+
+def commonRuntimeDir = layout.buildDirectory.dir('generated/commonRuntime')
+def expandCommonRuntime = tasks.register('expandCommonRuntime', Sync) {
+    dependsOn configurations.commonBundle.buildDependencies
+    from {
+        configurations.commonBundle.collect {
+            zipTree(it).matching { include 'com/spunky/chromabridge/**' }
+        }
+    }
+    into commonRuntimeDir
+}
+sourceSets.main.output.dir(commonRuntimeDir, builtBy: expandCommonRuntime)
+sourceSets.main.output.classesDirs.from(commonRuntimeDir)
+
+minecraft {
+    mappings channel: 'official', version: minecraft_version
+
+    runs {
+        configureEach {
+            workingDirectory project.file('run')
+            mods {
+                chromabridge {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', 'chromabridge'
+        }
+    }
+}
+
+repositories {
+    mavenCentral()
+}
+
+dependencies {
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+    implementation('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:0.1.0') { transitive = false }
+}
+
+def copyGameTestStructures = tasks.register('copyGameTestStructures', Copy) {
+    from 'src/gametest/resources'
+    into layout.projectDirectory.dir('run/gameteststructures')
+}
+tasks.configureEach {
+    if (name == 'runGameTestServer') {
+        dependsOn copyGameTestStructures
+    }
+}
+
+tasks.named('processResources', ProcessResources).configure {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') {
+        expand version: project.version
+    }
+}
+
+tasks.named('jar', Jar).configure {
+    dependsOn configurations.commonBundle.buildDependencies
+    exclude 'META-INF/versions/**'
+    exclude 'com/electronwill/nightconfig/**'
+    from {
+        configurations.commonBundle.collect {
+            zipTree(it).matching {
+                exclude 'META-INF/versions/**'
+                exclude 'com/electronwill/nightconfig/**'
+            }
+        }
+    }
+    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    finalizedBy 'reobfJar'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.release = 17
+    options.encoding = 'UTF-8'
+}

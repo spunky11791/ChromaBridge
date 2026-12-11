@@ -1,0 +1,71 @@
+# ========================
+# Discord Connection
+# ========================
+
+# Discord bot token. Keep this secret; do not share the config file.
+bot_token = ""
+
+# Discord text channel ID for the relay. Enable Message Content and Server Members intents in the Developer Portal.
+channel_id = ""
+
+# Optional webhook URL used to preserve Minecraft player names and avatars.
+webhook_url = ""
+
+# ========================
+# Commands & Item Cards
+# ========================
+
+# Optional Discord invite URL. Create a non-expiring invite in Discord.
+invite_url = ""
+
+# Expose the standalone /discord invite command.
+enable_discord_command = true
+
+# Use compact embeds with an ephemeral details button instead of full inline cards.
+use_view_details_button = false
+
+# Log concise item-card extraction diagnostics to the server log.
+debug_item_cards = false
+
+# ========================
+# Chat & Player Events
+# ========================
+
+# Wrap relayed Minecraft player display names in <...> in Discord chat (e.g. <★ Omega Player of Doom> msg) instead of Player:
+use_angle_bracket_chat_names = true
+
+# Group consecutive messages from one player within this many seconds (0-30).
+message_group_window_seconds = 3
+
+# Resolve individual Discord user mentions; mass mentions remain disabled.
+allow_user_mentions = true
+
+# Relay player join and leave messages.
+show_join_leave_messages = false
+
+# Relay player death messages.
+show_death_messages = false
+
+# Relay player advancement messages.
+show_advancements = false
+
+# ========================
+# Server & Status
+# ========================
+
+# Fallback locale for console messages and unsupported client locales.
+default_language = "en_us"
+
+# Enable or pause all ChromaBridge relay traffic.
+enabled = true
+
+# Notify online operators and console about Discord relay disconnect and recovery transitions.
+announce_connection_status = false
+
+# Maintain a rate-limited pinned online-player status message.
+enable_pinned_status = false
+
+# Optional footer text appended to Discord messages.
+footer_note = ""
+
+

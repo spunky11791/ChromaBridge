@@ -1,0 +1,19 @@
+plugins {
+    id 'base'
+}
+
+def delegateBuild = tasks.register('delegateBuild', Exec) {
+    workingDir projectDir
+    commandLine 'bash', 'gradlew', 'build'
+}
+tasks.named('build') { dependsOn delegateBuild }
+
+tasks.register('test', Exec) {
+    workingDir projectDir
+    commandLine 'bash', 'gradlew', 'test'
+}
+
+tasks.register('runGameTestServer', Exec) {
+    workingDir projectDir
+    commandLine 'bash', 'gradlew', 'runGameTestServer'
+}

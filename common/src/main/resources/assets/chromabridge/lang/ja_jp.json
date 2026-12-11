@@ -1,0 +1,11 @@
+{
+  "join": "{0} がサーバーに参加しました。",
+  "leave": "{0} がサーバーから退出しました。",
+  "death": "{0} が死亡しました: {1}",
+  "advancement": "{0} が {1} を達成しました",
+  "players_empty": "オンラインのプレイヤーはいません。",
+  "players_online": "オンラインのプレイヤー: {0}",
+  "connection_down": "Discord リレーが切断されました。",
+  "connection_up": "Discord リレーが再接続されました。",
+  "view_details": "詳細を表示"
+}
