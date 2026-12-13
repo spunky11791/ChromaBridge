@@ -24,9 +24,6 @@ enable_discord_command = true
 # When true, /showitem shares the item in your main hand as a hoverable Minecraft chat link and matching Discord item card.
 enable_showitem_command = true
 
-# In Discord, true shows a compact item card with a button that opens full stats privately; false shows full item details in the message. Minecraft chat links are unchanged.
-use_view_details_button = true
-
 # Log extra item-sharing details to the server console/log for troubleshooting. Leave false for normal play; Minecraft and Discord messages are unchanged.
 debug_item_cards = false
 
@@ -76,4 +73,3 @@ enable_pinned_status = true
 
 # Optional note shown at the bottom of ChromaBridge messages in Discord. It does not appear in Minecraft chat.
 footer_note = ""
-
