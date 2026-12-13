@@ -965,4 +965,17 @@ final class CommonCoreTest {
         assertTrue(lines.contains("Gear Attribute Effect Avoidance: 0.25"));
         assertTrue(lines.contains("Combat Attribute Critical Chance: Combat Attribute Critical Chance"));
     }
+
+    @org.junit.jupiter.api.Test
+    void perceptualAnsiColorsMapsVisiblePalette() {
+        assertEquals(0xAAAAAA, PerceptualAnsiColors.nearestVisibleRgb(0x111111));
+        int saturated = PerceptualAnsiColors.nearestVisibleRgb(0xE67E22);
+        assertTrue(saturated != 0xAAAAAA && saturated != 0xFFFFFF);
+        var lines = PerceptualAnsiColors.mapSegments(List.of(List.of(
+            new TooltipText.Segment("plain", -1),
+            new TooltipText.Segment("dark", 0x111111)
+        )));
+        assertEquals(-1, lines.get(0).get(0).rgb());
+        assertEquals(0xAAAAAA, lines.get(0).get(1).rgb());
+    }
 }

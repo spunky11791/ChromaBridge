@@ -1,5 +1,7 @@
 package com.spunky.chromabridge.neoforge;
 
+import com.spunky.chromabridge.PerceptualAnsiColors;
+
 import com.spunky.chromabridge.ItemRarity;
 import com.spunky.chromabridge.TooltipMerge;
 import com.spunky.chromabridge.TooltipText;
@@ -38,7 +40,7 @@ final class ItemInspector {
         fallbacks.addAll(NativeChat.containerSummary(stack));
         fallbacks.addAll(NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, fallbacks);
-        lines = NeoForgeAnsiColors.mapSegments(lines);
+        lines = PerceptualAnsiColors.mapSegments(lines);
 
         Rarity vanilla = vanillaRarity(stack);
         String vanillaName = vanilla == null ? null : vanilla.name();
