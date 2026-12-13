@@ -130,7 +130,8 @@ public final class ChromaBridgeFabric implements ModInitializer {
                     .then(Commands.literal("off").requires(source -> source.hasPermission(2))
                         .executes(context -> setAngleNames(context.getSource(), false))))
                 .then(Commands.literal("itemdump").requires(source -> source.hasPermission(2))
-                    .executes(context -> dumpHeldItem(context.getSource())))
+                    .executes(context -> dumpHeldItem(context.getSource()))
+                .then(Commands.literal("raw").executes(context -> dumpHeldItemRaw(context.getSource()))))
                 .then(Commands.literal("reload").requires(source -> source.hasPermission(2))
                     .executes(context -> reload(context.getSource())))));
         LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 1.21.1");
@@ -342,7 +343,15 @@ public final class ChromaBridgeFabric implements ModInitializer {
         }
     }
 
+    private int dumpHeldItemRaw(CommandSourceStack source) {
+        return dumpHeldItem(source, true);
+    }
+
     private int dumpHeldItem(CommandSourceStack source) {
+        return dumpHeldItem(source, false);
+    }
+
+    private int dumpHeldItem(CommandSourceStack source, boolean raw) {
         try {
             ServerPlayer player = source.getPlayerOrException();
             var held = player.getMainHandItem();
@@ -350,9 +359,13 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 source.sendFailure(Component.literal("Hold the item to inspect in your main hand."));
                 return 0;
             }
-            for (String line : NativeChat.dump(held, player)) {
+            for (String line : raw ? NativeChat.dumpRaw(held, player) : NativeChat.dump(held, player)) {
                 source.sendSuccess(() -> Component.literal(line), false);
+                if (raw) {
+                LOGGER.log(System.Logger.Level.INFO, "itemdump raw:\n{0}", NativeChat.dumpRawFull(held));
+            } else {
                 LOGGER.log(System.Logger.Level.INFO, "itemdump: {0}", line);
+            }
             }
             return 1;
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {

@@ -424,4 +424,16 @@ final class NativeChat {
         }, Style.EMPTY);
         return lines;
     }
+
+    static List<String> dumpRaw(ItemStack stack, net.minecraft.server.level.ServerPlayer player) {
+        String itemId = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        String payload = String.valueOf(stack.getComponents());
+        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(itemId, stack.getCount(), "components", payload);
+    }
+
+    static String dumpRawFull(ItemStack stack) {
+        String itemId = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
+        return com.spunky.chromabridge.ItemDumpFormatter.fullPayload(
+            itemId, stack.getCount(), "components", String.valueOf(stack.getComponents()));
+    }
 }

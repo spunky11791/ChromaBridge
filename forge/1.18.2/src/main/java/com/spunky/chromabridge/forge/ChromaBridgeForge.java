@@ -313,7 +313,8 @@ public final class ChromaBridgeForge {
                 .then(Commands.literal("off").requires(source -> source.hasPermission(2))
                     .executes(context -> setAngleBracketChatNames(context.getSource(), false))))
             .then(Commands.literal("itemdump").requires(source -> source.hasPermission(2))
-                .executes(context -> dumpHeldItem(context.getSource())))
+                .executes(context -> dumpHeldItem(context.getSource()))
+                .then(Commands.literal("raw").executes(context -> dumpHeldItemRaw(context.getSource()))))
             .then(Commands.literal("reload").requires(source -> source.hasPermission(2))
                 .executes(context -> reload(context.getSource()))));
     }
@@ -494,7 +495,15 @@ public final class ChromaBridgeForge {
         }
     }
 
+    private int dumpHeldItemRaw(CommandSourceStack source) {
+        return dumpHeldItem(source, true);
+    }
+
     private int dumpHeldItem(CommandSourceStack source) {
+        return dumpHeldItem(source, false);
+    }
+
+    private int dumpHeldItem(CommandSourceStack source, boolean raw) {
         try {
             ServerPlayer player = source.getPlayerOrException();
             ItemStack held = player.getMainHandItem();
@@ -502,8 +511,12 @@ public final class ChromaBridgeForge {
                 source.sendFailure(statusNotice("Held Item: ", "Empty", ChatFormatting.RED));
                 return 0;
             }
-            List<String> lines = NativeChat.dump(held, player);
-            LOGGER.log(System.Logger.Level.INFO, "itemdump:\n{0}", String.join("\n", lines));
+            List<String> lines = raw ? NativeChat.dumpRaw(held, player) : NativeChat.dump(held, player);
+            if (raw) {
+                LOGGER.log(System.Logger.Level.INFO, "itemdump raw:\n{0}", NativeChat.dumpRawFull(held));
+            } else {
+                LOGGER.log(System.Logger.Level.INFO, "itemdump:\n{0}", String.join("\n", lines));
+            }
             MutableComponent message = bridgeHeader();
             for (String line : lines) {
                 appendStatusLine(message, "", line, ChatFormatting.WHITE);

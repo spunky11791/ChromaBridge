@@ -563,4 +563,18 @@ final class NativeChat {
         String lower = name.toLowerCase(Locale.ROOT);
         return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
     }
+
+    static List<String> dumpRaw(ItemStack stack, net.minecraft.server.level.ServerPlayer player) {
+        String itemId = String.valueOf(net.minecraft.core.Registry.ITEM.getKey(stack.getItem()));
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(
+            itemId, stack.getCount(), "nbt", tag == null ? "{}" : tag.toString());
+    }
+
+    static String dumpRawFull(ItemStack stack) {
+        String itemId = String.valueOf(net.minecraft.core.Registry.ITEM.getKey(stack.getItem()));
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        return com.spunky.chromabridge.ItemDumpFormatter.fullPayload(
+            itemId, stack.getCount(), "nbt", tag == null ? "{}" : tag.toString());
+    }
 }
