@@ -302,7 +302,7 @@ final class NativeChat {
                 if (!seen.add(identity)) {
                     continue;
                 }
-                String name = new TranslatableComponent(descriptionId).getString();
+                String name = cleanAttributeName(descriptionId, new TranslatableComponent(descriptionId).getString());
                 slotEntries.add(new ModifierEntry(descriptionId, name, modifier));
             }
             List<List<TooltipText.Segment>> slotLines = renderSlotAttributes(slotEntries);
@@ -312,6 +312,42 @@ final class NativeChat {
             }
         }
         return List.copyOf(lines);
+    }
+
+    private static String cleanAttributeName(String descriptionId, String translated) {
+        String raw = (translated == null || translated.isBlank() || translated.equals(descriptionId))
+            ? descriptionId
+            : translated;
+        if (raw.contains(".")) {
+            String key = raw;
+            for (String prefix : new String[]{"attribute.name.generic.", "attribute.name.", "attribute."}) {
+                if (key.startsWith(prefix)) {
+                    key = key.substring(prefix.length());
+                    break;
+                }
+            }
+            if (key.contains(".")) {
+                key = key.substring(key.lastIndexOf('.') + 1);
+            }
+            if ("healing_max".equals(key)) {
+                return "Healing Max";
+            }
+            String[] words = key.replace('_', ' ').split("\\s+");
+            StringBuilder out = new StringBuilder();
+            for (String word : words) {
+                if (word.isEmpty()) {
+                    continue;
+                }
+                if (out.length() > 0) {
+                    out.append(' ');
+                }
+                out.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+            }
+            return out.isEmpty() ? raw : out.toString();
+        }
+        return "Name Generic Healing Max".equals(raw) ? "Healing Max"
+            : raw.startsWith("Name Generic ") ? raw.substring("Name Generic ".length())
+            : raw;
     }
 
     private static List<List<TooltipText.Segment>> renderSlotAttributes(List<ModifierEntry> entries) {
