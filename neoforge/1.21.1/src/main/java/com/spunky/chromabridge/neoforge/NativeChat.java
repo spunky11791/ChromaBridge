@@ -86,6 +86,9 @@ final class NativeChat {
     }
 
     static List<ItemCard> cards(Component chat, String rawText, Player player) {
+        if (rawText == null || rawText.indexOf('[') < 0 || rawText.indexOf(']') < 0) {
+            return List.of();
+        }
         List<ItemCard> linked = new ArrayList<>();
         List<ItemCard> textCards = new ArrayList<>();
         try {
