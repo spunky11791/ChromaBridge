@@ -40,12 +40,16 @@ public final class BridgeRuntime implements AutoCloseable {
         return config;
     }
 
-    public synchronized BridgeConfig setViewDetailsButton(boolean enabled) throws IOException {
-        return configStore.setViewDetailsButton(enabled);
+    public synchronized BridgeConfig setItemSharing(boolean enabled) throws IOException {
+        return configStore.setItemSharing(enabled);
     }
 
     public synchronized BridgeConfig setAngleBracketChatNames(boolean enabled) throws IOException {
         return configStore.setAngleBracketChatNames(enabled);
+    }
+
+    public synchronized BridgeConfig setShowServerMessages(boolean enabled) throws IOException {
+        return configStore.setShowServerMessages(enabled);
     }
 
     public BridgeConfig config() {
@@ -69,9 +73,17 @@ public final class BridgeRuntime implements AutoCloseable {
     public boolean sendPlayerMessage(String chatName, String profileName, UUID playerId,
                                      String content, List<ItemCard> cards) {
         DiscordRelay current = relay;
-        return configStore.current().enabled() && current != null
-            && current.sendPlayerMessage(chatName, profileName, playerId, content, cards,
-                configStore.current().useViewDetailsButton(), configStore.current().useAngleBracketChatNames());
+        BridgeConfig config = configStore.current();
+        if (!config.enabled() || current == null) {
+            return false;
+        }
+        if (!config.enableItemSharing() && cards != null && !cards.isEmpty()
+            && DiscordRelay.onlyItemLabels(content)) {
+            return false;
+        }
+        List<ItemCard> safeCards = config.enableItemSharing() ? cards : List.of();
+        return current.sendPlayerMessage(chatName, profileName, playerId, content, safeCards,
+            true, config.useAngleBracketChatNames());
     }
 
     public boolean sendServerMessage(String content) {

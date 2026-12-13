@@ -5,6 +5,7 @@ import com.spunky.chromabridge.TooltipMerge;
 import com.spunky.chromabridge.TooltipText;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import net.minecraft.core.Registry;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.TextComponent;
@@ -24,19 +25,19 @@ final class ItemInspector {
         boolean vaultItem = VaultHunters.isVaultItem(stack);
 
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
-            boolean cardItem = vaultItem && VaultHunters.isCardItem(stack);
+        boolean cardItem = vaultItem && VaultHunters.isCardItem(stack);
         boolean etchingItem = vaultItem && VaultHunters.isEtchingItem(stack);
         List<Component> etchingLines = etchingItem ? VaultHunters.etchingTooltip(stack) : List.of();
-            List<Component> cardLines = cardItem ? VaultHunters.cardTooltip(stack) : List.of();
-            List<Component> vaultLines = etchingItem || cardItem ? List.of() : VaultHunters.gearTooltip(stack, player);
-            if (cardItem) {
-                for (Component line : cardLines) {
-                    lines.addAll(NativeChat.segments(line));
-                }
-                if (lines.isEmpty()) {
-                    lines = NativeChat.segments(name);
-                }
-            } else if (etchingItem) {
+        List<Component> cardLines = cardItem ? VaultHunters.cardTooltip(stack) : List.of();
+        List<Component> vaultLines = etchingItem || cardItem ? List.of() : VaultHunters.gearTooltip(stack, player);
+        if (cardItem) {
+            for (Component line : cardLines) {
+                lines.addAll(NativeChat.segments(line));
+            }
+            if (lines.isEmpty()) {
+                lines = NativeChat.segments(name);
+            }
+        } else if (etchingItem) {
             for (Component line : etchingLines) {
                 lines.addAll(NativeChat.segments(line));
             }
@@ -56,7 +57,7 @@ final class ItemInspector {
             lines = NativeChat.segments(name);
         }
 
-        java.util.ArrayList<List<TooltipText.Segment>> extra = new java.util.ArrayList<>();
+        ArrayList<List<TooltipText.Segment>> extra = new ArrayList<>();
         if (vaultItem && !cardItem) {
             for (Component line : VaultHunters.pouchTooltip(stack)) {
                 extra.addAll(NativeChat.segments(line));
@@ -66,7 +67,7 @@ final class ItemInspector {
                     extra.addAll(NativeChat.segments(line));
                 }
             }
-            for (Component line : VaultHunters.specialTooltip(stack)) {
+            for (Component line : VaultHunters.specialTooltip(stack, player)) {
                 extra.addAll(NativeChat.segments(line));
             }
             for (Component line : VaultHunters.companionTooltip(stack)) {
@@ -77,7 +78,9 @@ final class ItemInspector {
             }
         }
         lines = TooltipMerge.merge(lines, extra);
-        if (!vaultItem) {
+        if (vaultItem) {
+            lines = styleCompanionLines(lines);
+        } else {
             lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         }
         if (vaultItem && VaultHunters.isCardDeck(stack)) {
@@ -98,7 +101,7 @@ final class ItemInspector {
         if (!cardItem) {
             if (VaultHunters.isVaultCharm(stack)
                 && lines.stream().noneMatch(line -> TooltipText.plain(List.of(line)).strip()
-                    .toLowerCase(java.util.Locale.ROOT).startsWith("crafting potential"))) {
+                    .toLowerCase(Locale.ROOT).startsWith("crafting potential"))) {
                 lines = withRarityAtStart(lines, rarity.name(), rarityRgb);
             } else {
                 lines = withRarityAfterCraftingPotential(lines, rarity.name(), rarityRgb);
@@ -106,13 +109,73 @@ final class ItemInspector {
         }
         List<List<TooltipText.Segment>> enchantments = NativeChat.enchantments(stack);
         if (!enchantments.isEmpty()) {
-            List<String> enchantmentText = enchantments.stream()
-                .map(line -> TooltipText.plain(List.of(line))).toList();
-            lines = new ArrayList<>(lines);
-            lines.removeIf(line -> enchantmentText.contains(TooltipText.plain(List.of(line))));
-            lines = TooltipMerge.merge(lines, enchantments);
+            if (vaultItem) {
+                List<String> enchantmentText = enchantments.stream()
+                    .map(line -> TooltipText.plain(List.of(line))).toList();
+                lines = new ArrayList<>(lines);
+                lines.removeIf(line -> enchantmentText.contains(TooltipText.plain(List.of(line))));
+                lines = TooltipMerge.merge(lines, enchantments);
+            } else {
+                lines = TooltipMerge.merge(lines, enchantments);
+            }
+        }
+        if (!cardItem && !etchingItem) {
+            List<List<TooltipText.Segment>> attributes = NativeChat.attributeLines(stack);
+            if (!attributes.isEmpty()) {
+                lines = TooltipMerge.merge(lines, attributes);
+            }
+            if (!vaultItem) {
+                List<List<TooltipText.Segment>> unbreakable = NativeChat.unbreakableLines(stack);
+                if (!unbreakable.isEmpty()) {
+                    lines = TooltipMerge.merge(lines, unbreakable);
+                }
+            }
         }
         return new Inspection(name, lines, rarity.name(), rarity.rgb());
+    }
+
+    static List<List<TooltipText.Segment>> styleCompanionLines(
+        List<List<TooltipText.Segment>> lines
+    ) {
+        List<List<TooltipText.Segment>> result = new ArrayList<>(lines.size() + 1);
+        boolean nextIsModifierValue = false;
+        for (List<TooltipText.Segment> line : lines) {
+            String raw = TooltipText.plain(List.of(line));
+            String stripped = raw.strip();
+            String lower = stripped.toLowerCase(Locale.ROOT);
+            if (lower.startsWith("series:")) {
+                nextIsModifierValue = false;
+                String value = stripped.substring("series:".length()).strip();
+                List<TooltipText.Segment> styled = new ArrayList<>();
+                styled.add(new TooltipText.Segment("Series: ", 0xFFFFFF));
+                if (!value.isEmpty()) {
+                    styled.add(new TooltipText.Segment(value, 0x5555FF));
+                }
+                result.add(List.copyOf(styled));
+                continue;
+            }
+            if (lower.startsWith("temporal modifier:")) {
+                nextIsModifierValue = false;
+                String value = stripped.substring("temporal modifier:".length()).strip();
+                result.add(List.of(new TooltipText.Segment("Temporal Modifier", 0x55FFFF)));
+                if (!value.isEmpty()) {
+                    result.add(List.of(new TooltipText.Segment(" " + value, 0xFF55FF)));
+                }
+                continue;
+            }
+            if (lower.equals("temporal modifier")) {
+                nextIsModifierValue = true;
+                result.add(List.of(new TooltipText.Segment("Temporal Modifier", 0x55FFFF)));
+                continue;
+            }
+            if (nextIsModifierValue && !stripped.isEmpty()) {
+                nextIsModifierValue = false;
+                result.add(List.of(new TooltipText.Segment(" " + stripped, 0xFF55FF)));
+                continue;
+            }
+            result.add(line);
+        }
+        return List.copyOf(result);
     }
 
     static List<List<TooltipText.Segment>> highlightZeroCraftingPotential(
@@ -136,7 +199,7 @@ final class ItemInspector {
     ) {
         if (rarityName == null || rarityName.isBlank()
             || lines.stream().anyMatch(line -> TooltipText.plain(List.of(line)).strip()
-                .toLowerCase(java.util.Locale.ROOT).startsWith("rarity:"))) {
+                .toLowerCase(Locale.ROOT).startsWith("rarity:"))) {
             return lines;
         }
         List<List<TooltipText.Segment>> result = new ArrayList<>(lines.size() + 1);
@@ -155,13 +218,13 @@ final class ItemInspector {
         List<List<TooltipText.Segment>> result = new ArrayList<>(lines);
         for (int index = 0; index < result.size(); index++) {
             String text = TooltipText.plain(List.of(result.get(index))).strip();
-            if (!text.toLowerCase(java.util.Locale.ROOT).startsWith("crafting potential")) {
+            if (!text.toLowerCase(Locale.ROOT).startsWith("crafting potential")) {
                 continue;
             }
             int rarityLine = index + 1;
             if (rarityLine < result.size()) {
                 String next = TooltipText.plain(List.of(result.get(rarityLine))).strip();
-                String normalized = next.toLowerCase(java.util.Locale.ROOT);
+                String normalized = next.toLowerCase(Locale.ROOT);
                 if (normalized.startsWith("rarity:")) {
                     int colon = next.indexOf(':');
                     result.set(rarityLine, List.of(
@@ -169,7 +232,7 @@ final class ItemInspector {
                         new TooltipText.Segment(rarityName, rarityRgb & 0xFFFFFF)));
                     return List.copyOf(result);
                 }
-                if (normalized.equals(rarityName.toLowerCase(java.util.Locale.ROOT))) {
+                if (normalized.equals(rarityName.toLowerCase(Locale.ROOT))) {
                     result.set(rarityLine, List.of(new TooltipText.Segment(rarityName, rarityRgb & 0xFFFFFF)));
                     return List.copyOf(result);
                 }
@@ -213,7 +276,7 @@ final class ItemInspector {
         List<List<TooltipText.Segment>> lines
     ) {
         for (int index = 0; index < lines.size(); index++) {
-            String text = TooltipText.plain(List.of(lines.get(index))).strip().toLowerCase(java.util.Locale.ROOT);
+            String text = TooltipText.plain(List.of(lines.get(index))).strip().toLowerCase(Locale.ROOT);
             if (text.contains("durability damage reduction") || text.contains("durability wear reduction")) {
                 return List.copyOf(lines.subList(0, index + 1));
             }

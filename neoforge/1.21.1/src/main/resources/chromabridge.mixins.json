@@ -1,0 +1,12 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "com.spunky.chromabridge.neoforge.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "mixins": [
+    "PlayerListItemCardMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 1
+  }
+}

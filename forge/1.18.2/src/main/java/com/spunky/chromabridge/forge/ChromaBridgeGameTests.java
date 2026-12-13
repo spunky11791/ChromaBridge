@@ -37,7 +37,7 @@ public final class ChromaBridgeGameTests {
             || !rendered.contains("Discord: ChromaBridge Guild (#minecraft-chat)")
             || !rendered.contains("Gateway Latency: 100ms")
             || !rendered.contains("Online [2/12]")
-            || !rendered.contains("Item Card Mode: Inline")
+            || !rendered.contains("Item Sharing: ON")
             || !rendered.contains("MD Chat Names: ON")
             || rendered.contains("Item Cards:")
             || rendered.contains("View Details:")
@@ -50,16 +50,16 @@ public final class ChromaBridgeGameTests {
             helper.fail("Status output or gateway latency colors were incorrect: " + rendered);
             return;
         }
-        String detailsMode = ChromaBridgeForge.statusMessage(
-            BridgeConfig.defaults().withViewDetailsButton(true), status).getString();
-        if (!detailsMode.contains("Item Card Mode: Details button")) {
-            helper.fail("Status did not report the details-button mode: " + detailsMode);
-            return;
-        }
         String plainNames = ChromaBridgeForge.statusMessage(
             BridgeConfig.defaults().withAngleBracketChatNames(false), status).getString();
         if (!plainNames.contains("MD Chat Names: OFF")) {
             helper.fail("Status did not report disabled angle-bracket chat names: " + plainNames);
+            return;
+        }
+        String sharingOff = ChromaBridgeForge.statusMessage(
+            BridgeConfig.defaults().withItemSharing(false), status).getString();
+        if (!sharingOff.contains("Item Sharing: OFF")) {
+            helper.fail("Status did not report disabled item sharing: " + sharingOff);
             return;
         }
         helper.succeed();
@@ -72,21 +72,21 @@ public final class ChromaBridgeGameTests {
         var discord = dispatcher.getRoot().getChild("discord");
         var publicSource = helper.getLevel().getServer().createCommandSourceStack().withPermission(0);
         var operatorSource = helper.getLevel().getServer().createCommandSourceStack().withPermission(2);
-        if (root == null || discord == null || !discord.canUse(publicSource)
+        if (root == null || discord == null || root.getChild("shareitems") == null || !discord.canUse(publicSource)
             || root.getChild("discord") != null || !root.getChild("status").canUse(publicSource)
             || root.getChild("itemcards") != null
             || root.getChild("on").canUse(publicSource) || root.getChild("off").canUse(publicSource)
-            || root.getChild("viewdetails").canUse(publicSource) || root.getChild("mdchatname").canUse(publicSource)
-            || root.getChild("viewdetails").getChild("on").canUse(publicSource)
-            || root.getChild("viewdetails").getChild("off").canUse(publicSource)
+            || root.getChild("shareitems").canUse(publicSource)
+            || root.getChild("shareitems").getChild("on").canUse(publicSource)
+            || root.getChild("shareitems").getChild("off").canUse(publicSource)
             || root.getChild("mdchatname").getChild("on").canUse(publicSource)
             || root.getChild("mdchatname").getChild("off").canUse(publicSource)
             || root.getChild("reload").canUse(publicSource) || root.getChild("itemdump").canUse(publicSource)
             || !root.getChild("on").canUse(operatorSource) || !root.getChild("off").canUse(operatorSource)
-            || !root.getChild("viewdetails").canUse(operatorSource)
+            || !root.getChild("shareitems").canUse(operatorSource)
+            || !root.getChild("shareitems").getChild("on").canUse(operatorSource)
+            || !root.getChild("shareitems").getChild("off").canUse(operatorSource)
             || !root.getChild("mdchatname").canUse(operatorSource)
-            || !root.getChild("viewdetails").getChild("on").canUse(operatorSource)
-            || !root.getChild("viewdetails").getChild("off").canUse(operatorSource)
             || !root.getChild("mdchatname").getChild("on").canUse(operatorSource)
             || !root.getChild("mdchatname").getChild("off").canUse(operatorSource)
             || !root.getChild("reload").canUse(operatorSource)

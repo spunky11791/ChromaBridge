@@ -25,23 +25,30 @@ public final class ChromaBridgeGameTests {
         var discord = dispatcher.getRoot().getChild("discord");
         var publicSource = helper.getLevel().getServer().createCommandSourceStack().withPermission(0);
         var operatorSource = helper.getLevel().getServer().createCommandSourceStack().withPermission(2);
-        if (root == null || discord == null || !discord.canUse(publicSource)
+        if (root == null || discord == null || root.getChild("itemsharing") == null || !discord.canUse(publicSource)
             || root.getChild("discord") != null || !root.getChild("status").canUse(publicSource)
-            || root.getChild("itemcards") != null
             || root.getChild("on").canUse(publicSource) || root.getChild("off").canUse(publicSource)
-            || root.getChild("viewdetails").canUse(publicSource) || root.getChild("mdchatname").canUse(publicSource)
-            || root.getChild("viewdetails").getChild("on").canUse(publicSource)
-            || root.getChild("viewdetails").getChild("off").canUse(publicSource)
-            || root.getChild("mdchatname").getChild("on").canUse(publicSource)
-            || root.getChild("mdchatname").getChild("off").canUse(publicSource)
+            || root.getChild("itemsharing").canUse(publicSource)
+            || root.getChild("itemsharing").getChild("on").canUse(publicSource)
+            || root.getChild("itemsharing").getChild("off").canUse(publicSource)
+            || root.getChild("namebrackets").canUse(publicSource)
+            || root.getChild("namebrackets").getChild("on").canUse(publicSource)
+            || root.getChild("namebrackets").getChild("off").canUse(publicSource)
+            || root.getChild("servermessages").canUse(publicSource)
+            || root.getChild("servermessages").getChild("on").canUse(publicSource)
+            || root.getChild("servermessages").getChild("off").canUse(publicSource)
             || root.getChild("reload").canUse(publicSource) || root.getChild("itemdump").canUse(publicSource)
             || !root.getChild("itemdump").canUse(operatorSource) || !root.getChild("on").canUse(operatorSource)
-            || !root.getChild("viewdetails").canUse(operatorSource)
-            || !root.getChild("mdchatname").canUse(operatorSource) || !root.getChild("reload").canUse(operatorSource)
-            || !root.getChild("viewdetails").getChild("on").canUse(operatorSource)
-            || !root.getChild("viewdetails").getChild("off").canUse(operatorSource)
-            || !root.getChild("mdchatname").getChild("on").canUse(operatorSource)
-            || !root.getChild("mdchatname").getChild("off").canUse(operatorSource)) {
+            || !root.getChild("itemsharing").canUse(operatorSource)
+            || !root.getChild("itemsharing").getChild("on").canUse(operatorSource)
+            || !root.getChild("itemsharing").getChild("off").canUse(operatorSource)
+            || !root.getChild("namebrackets").canUse(operatorSource)
+            || !root.getChild("namebrackets").getChild("on").canUse(operatorSource)
+            || !root.getChild("namebrackets").getChild("off").canUse(operatorSource)
+            || !root.getChild("servermessages").canUse(operatorSource)
+            || !root.getChild("servermessages").getChild("on").canUse(operatorSource)
+            || !root.getChild("servermessages").getChild("off").canUse(operatorSource)
+            || !root.getChild("reload").canUse(operatorSource)) {
             helper.fail("NeoForge 1.21.1 command permission/mode tree differs from shared policy");
             return;
         }
@@ -98,6 +105,83 @@ public final class ChromaBridgeGameTests {
             || !withHeld.isEmpty()) {
             helper.fail("Inventory fallback should reject same-label items with distinct card data: "
                 + slotOnly + " / " + withHeld);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void optionalAccessoryCandidatesAreSafe(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        for (NativeChat.EquippedStack equipped : NativeChat.candidateStacks(player)) {
+            if (equipped.stack().isEmpty() || (equipped.location() != null && equipped.location().isBlank())) {
+                helper.fail("Accessory candidate contained an empty stack or blank slot label");
+                return;
+            }
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void linkedChatItemBuildsColoredDiscordCard(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        ItemStack stack = new ItemStack(Items.NETHERITE_SWORD, 2);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME,
+            Component.literal("Lacerating Unobtainium Sword").withStyle(net.minecraft.ChatFormatting.LIGHT_PURPLE));
+        stack.set(net.minecraft.core.component.DataComponents.LORE,
+            new net.minecraft.world.item.component.ItemLore(List.of(
+                Component.literal("• On hit, gain Ancient Knowledge II").withStyle(net.minecraft.ChatFormatting.GOLD))));
+        var sharpness = helper.getLevel().registryAccess()
+            .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS);
+        stack.enchant(sharpness, 15);
+        net.minecraft.network.chat.Component link = Component.literal("[Lacerating Unobtainium Sword]").withStyle(
+            net.minecraft.network.chat.Style.EMPTY.withHoverEvent(new net.minecraft.network.chat.HoverEvent(
+                net.minecraft.network.chat.HoverEvent.Action.SHOW_ITEM,
+                new net.minecraft.network.chat.HoverEvent.ItemStackInfo(stack))));
+        List<ItemCard> cards = NativeChat.linkedItemCards(link, player);
+        ItemCard card = cards.isEmpty() ? null : cards.get(0);
+        String details = card == null ? "" : card.details();
+        int rarityIndex = details.indexOf("Rarity: ");
+        int loreIndex = details.indexOf("On hit, gain Ancient Knowledge II");
+        ItemInspector.Inspection inspection = ItemInspector.inspect(stack, player);
+        String nativeBody = inspection.lines().stream()
+            .map(line -> com.spunky.chromabridge.TooltipText.plain(List.of(line)))
+            .filter(line -> !line.isBlank() && !line.strip().equals("minecraft:netherite_sword")
+                && !line.strip().equals("Lacerating Unobtainium Sword")
+                && !line.strip().toLowerCase(java.util.Locale.ROOT).startsWith("rarity"))
+            .collect(java.util.stream.Collectors.joining("\n"));
+        String expectedDetails = "Lacerating Unobtainium Sword\nRarity: " + (card == null ? "" : card.rarityName())
+            + (nativeBody.isEmpty() ? "" : "\n" + nativeBody);
+        if (card == null || !card.title().equals("Lacerating Unobtainium Sword")
+            || !card.itemId().equals("minecraft:netherite_sword") || card.count() != 2
+            || card.rarityRgb() != 0xFF55FF || !details.startsWith("Lacerating Unobtainium Sword\nRarity: ")
+            || details.contains("Item ID:") || details.contains("Count:")
+            || rarityIndex < 0 || loreIndex < 0 || !details.contains("Sharpness XV")
+            || !card.ansiDetails().contains("\u001b[1;35mLacerating Unobtainium Sword")
+            || !details.equals(expectedDetails)) {
+            helper.fail("Linked item hover did not produce a complete, correctly colored Discord card: " + card);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void sweepingDamageRatioModifierAppearsInDiscordDetails(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        ItemStack stack = new ItemStack(Items.NETHERITE_SWORD);
+        var sweepingRatio = net.minecraft.world.entity.ai.attributes.Attributes.SWEEPING_DAMAGE_RATIO;
+        var modifier = new net.minecraft.world.entity.ai.attributes.AttributeModifier(
+            net.minecraft.resources.ResourceLocation.fromNamespaceAndPath("chromabridge", "test_sweeping_ratio"),
+            0.88, net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE);
+        var modifiers = net.minecraft.world.item.component.ItemAttributeModifiers.builder()
+            .add(sweepingRatio, modifier, net.minecraft.world.entity.EquipmentSlotGroup.MAINHAND)
+            .build();
+        stack.set(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS, modifiers);
+
+        ItemCard card = NativeChat.card(stack, player);
+        if (!card.details().contains("Sweeping Damage Ratio (mainhand): +0.88")) {
+            helper.fail("Sweeping Damage Ratio modifier was missing from item details: " + card.details());
             return;
         }
         helper.succeed();
@@ -216,16 +300,28 @@ public final class ChromaBridgeGameTests {
         ItemStack bundle = new ItemStack(Items.BUNDLE);
         bundle.set(net.minecraft.core.component.DataComponents.BUNDLE_CONTENTS,
             new net.minecraft.world.item.component.BundleContents(List.of(new ItemStack(Items.AMETHYST_SHARD, 4))));
+        ItemStack manyTypes = new ItemStack(Items.SHULKER_BOX);
+        manyTypes.set(net.minecraft.core.component.DataComponents.CONTAINER,
+            net.minecraft.world.item.component.ItemContainerContents.fromItems(List.of(
+                new ItemStack(Items.DIAMOND), new ItemStack(Items.EMERALD), new ItemStack(Items.GOLD_INGOT),
+                new ItemStack(Items.IRON_INGOT), new ItemStack(Items.REDSTONE), new ItemStack(Items.LAPIS_LAZULI),
+                new ItemStack(Items.COAL), new ItemStack(Items.COPPER_INGOT))));
 
         String shulkerText = plain(ItemInspector.inspect(shulker, player));
         String bundleText = plain(ItemInspector.inspect(bundle, player));
+        String boundedSummary = ItemInspector.inspect(manyTypes, player).lines().stream()
+            .map(line -> com.spunky.chromabridge.TooltipText.plain(List.of(line)))
+            .filter(line -> line.startsWith("Container Contents: "))
+            .findFirst().orElse("");
+        long boundedItemTypes = boundedSummary.split(" × ", -1).length - 1;
         if (!shulkerText.contains("Container Contents: 5 × Diamond, 1 × Emerald")
             || shulkerText.split("5 × Diamond", -1).length - 1 != 1
             || !bundleText.contains("Bundle Contents: 4 × Amethyst Shard")
             || shulkerText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS
-            || bundleText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS) {
+            || bundleText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS
+            || boundedSummary.length() > 440 || boundedItemTypes > 6 || !boundedSummary.endsWith("…")) {
             helper.fail("Container component summaries were missing, duplicated, or unbounded: "
-                + shulkerText + " / " + bundleText);
+                + shulkerText + " / " + bundleText + " / " + boundedSummary);
             return;
         }
         helper.succeed();
@@ -255,17 +351,56 @@ public final class ChromaBridgeGameTests {
     }
 
     @GameTest(template = "empty")
-    public static void rarityUsesNameColorThenVanillaName(GameTestHelper helper) {
+    public static void rarityIsIndependentFromCustomNameColor(GameTestHelper helper) {
         Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
         ItemStack colored = new ItemStack(Items.STONE);
         colored.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Echo Stone").withStyle(net.minecraft.ChatFormatting.AQUA));
         ItemInspector.Inspection custom = ItemInspector.inspect(colored, player);
         ItemInspector.Inspection epic = ItemInspector.inspect(new ItemStack(Items.ENCHANTED_GOLDEN_APPLE), player);
         ItemInspector.Inspection common = ItemInspector.inspect(new ItemStack(Items.STONE), player);
-        if (custom.rgb() != 0x55FFFF || !custom.rarityName().equals("Common")
-            || !epic.rarityName().equals("Epic") || epic.rgb() != 0xFF55FF
-            || !common.rarityName().equals("Common") || common.rgb() != 0xFFFFFF) {
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> nameSegments = NativeChat.segments(custom.name());
+        int customNameRgb = nameSegments.stream().flatMap(List::stream)
+            .filter(segment -> !segment.text().isBlank()).map(com.spunky.chromabridge.TooltipText.Segment::rgb)
+            .filter(rgb -> rgb >= 0).findFirst().orElse(-1);
+        if (custom.rgb() != 0xAAAAAA || !custom.rarityName().equals("Common") || customNameRgb != 0x55FFFF
+            || !epic.rarityName().equals("Epic") || epic.rgb() != 0xBB55FF
+            || !common.rarityName().equals("Common") || common.rgb() != 0xAAAAAA) {
             helper.fail("Rarity resolution wrong: " + custom + " / " + epic + " / " + common);
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void storedBookEnchantmentsAppearOnceInDetails(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer(net.minecraft.world.level.GameType.SURVIVAL);
+        ItemStack book = new ItemStack(Items.ENCHANTED_BOOK);
+        var sharpness = helper.getLevel().registryAccess()
+            .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
+            .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS);
+        var stored = new net.minecraft.world.item.enchantment.ItemEnchantments.Mutable(
+            net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        stored.set(sharpness, 5);
+        net.minecraft.world.item.enchantment.EnchantmentHelper.setEnchantments(book, stored.toImmutable());
+        ItemCard card = NativeChat.card(book, player);
+        long matchingLines = card.details().lines().filter(line -> line.contains("Sharpness V")).count();
+        if (matchingLines != 1 || !card.details().contains("Rarity: Uncommon")) {
+            helper.fail("Stored book enchantment was lost or duplicated: " + card.details());
+            return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void serverPlayerTooltipContextReturnsLines(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level,
+            new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "TooltipContext"),
+            net.minecraft.server.level.ClientInformation.createDefault());
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> lines = NativeChat.tooltip(
+            new ItemStack(Items.DIAMOND_SWORD), player);
+        if (lines.isEmpty()) {
+            helper.fail("Server-level item tooltip context produced no visible lines");
             return;
         }
         helper.succeed();

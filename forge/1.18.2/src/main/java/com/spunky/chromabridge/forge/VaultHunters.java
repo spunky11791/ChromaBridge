@@ -269,6 +269,10 @@ final class VaultHunters {
 
     /** Server-safe category details for Vault curios whose ordinary tooltip can touch client-only state. */
     static List<Component> specialTooltip(ItemStack stack) {
+        return specialTooltip(stack, null);
+    }
+
+    static List<Component> specialTooltip(ItemStack stack, Player player) {
         Api api = api(stack);
         if (api == null) {
             return List.of();
@@ -285,7 +289,7 @@ final class VaultHunters {
                     addLine(lines, "God", godName, godColor);
                     Object reputation = optionalValue(api.vaultCharmItem()
                         .getMethod("getGodReputation", ItemStack.class).invoke(null, stack));
-                    addLine(lines, "Reputation", reputation, godColor);
+                    addLine(lines, "Reputation", charmReputationDisplay(stack, player, god, reputation), godColor);
                 }
             } else if (api.charmEffectItem().isInstance(item)) {
                 Object effect = optionalValue(api.charmEffectItem().getMethod("getCharm", ItemStack.class)
@@ -303,6 +307,101 @@ final class VaultHunters {
         return lines;
     }
 
+    private static Object charmReputationDisplay(ItemStack stack, Player player, Object god, Object itemReputation) {
+        Integer value = itemReputation instanceof Number number ? number.intValue() : null;
+        if ((value == null || value == 0) && player != null && god != null) {
+            Integer playerRep = playerGodReputation(stack, player, god);
+            if (playerRep != null) {
+                value = playerRep;
+            }
+        }
+        if ((value == null || value == 0) && stack.hasTag()) {
+            Integer tagRep = findReputationInTag(stack.getTag());
+            if (tagRep != null) {
+                value = tagRep;
+            }
+        }
+        if (value == null) {
+            return itemReputation;
+        }
+        return value + " / 50";
+    }
+
+    private static Integer playerGodReputation(ItemStack stack, Player player, Object god) {
+        try {
+            ClassLoader loader = stack.getItem().getClass().getClassLoader();
+            Class<?> repDataClass = Class.forName("iskallia.vault.world.data.PlayerReputationData", false, loader);
+            Object data = null;
+            if (player instanceof ServerPlayer serverPlayer && serverPlayer.getServer() != null) {
+                for (java.lang.reflect.Method method : repDataClass.getMethods()) {
+                    if (!java.lang.reflect.Modifier.isStatic(method.getModifiers()) || method.getParameterCount() != 1) {
+                        continue;
+                    }
+                    Class<?> param = method.getParameterTypes()[0];
+                    if (param.isInstance(serverPlayer.getServer())) {
+                        data = method.invoke(null, serverPlayer.getServer());
+                        break;
+                    }
+                    if (param.isInstance(serverPlayer.getLevel())) {
+                        data = method.invoke(null, serverPlayer.getLevel());
+                        break;
+                    }
+                }
+            }
+            if (data == null) {
+                for (java.lang.reflect.Method method : repDataClass.getMethods()) {
+                    if (java.lang.reflect.Modifier.isStatic(method.getModifiers()) && method.getParameterCount() == 0
+                        && repDataClass.isAssignableFrom(method.getReturnType())) {
+                        data = method.invoke(null);
+                        break;
+                    }
+                }
+            }
+            if (data == null) {
+                return null;
+            }
+            for (java.lang.reflect.Method method : repDataClass.getMethods()) {
+                if (method.getParameterCount() != 2 || !method.getName().toLowerCase(java.util.Locale.ROOT).contains("rep")) {
+                    continue;
+                }
+                Class<?>[] params = method.getParameterTypes();
+                Object first = params[0].isInstance(player.getUUID()) ? player.getUUID()
+                    : params[0].isInstance(player) ? player : null;
+                Object second = params[1].isInstance(god) ? god : null;
+                if (first != null && second != null) {
+                    Object result = optionalValue(method.invoke(data, first, second));
+                    if (result instanceof Number number) {
+                        return number.intValue();
+                    }
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+        return null;
+    }
+
+    private static Integer findReputationInTag(net.minecraft.nbt.CompoundTag tag) {
+        if (tag == null) {
+            return null;
+        }
+        for (String key : tag.getAllKeys()) {
+            String lower = key.toLowerCase(java.util.Locale.ROOT);
+            if (lower.contains("reputation") && tag.contains(key, net.minecraft.nbt.Tag.TAG_ANY_NUMERIC)) {
+                int candidate = tag.getInt(key);
+                if (candidate != 0) {
+                    return candidate;
+                }
+            }
+            if (tag.contains(key, net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+                Integer nested = findReputationInTag(tag.getCompound(key));
+                if (nested != null) {
+                    return nested;
+                }
+            }
+        }
+        return null;
+    }
+
     static boolean isEtchingItem(ItemStack stack) {
         return stack != null && !stack.isEmpty()
             && "iskallia.vault.item.gear.EtchingItem".equals(stack.getItem().getClass().getName());
@@ -314,41 +413,111 @@ final class VaultHunters {
             return List.of();
         }
         try {
-            Object rollValue = api.etchingRoll().getMethod("of", ItemStack.class).invoke(null, stack);
-            Object roll = optionalValue(rollValue);
-            if (roll == null) {
-                return List.of();
+            Object entry = optionalValue(stack.getItem().getClass()
+                .getMethod("findEtchingEntry", ItemStack.class).invoke(null, stack));
+            Object roll = optionalValue(api.etchingRoll().getMethod("of", ItemStack.class).invoke(null, stack));
+            if (entry == null && roll != null) {
+                Object modifier = roll.getClass().getMethod("getModifier").invoke(roll);
+                Object identifier = modifier == null ? null
+                    : modifier.getClass().getMethod("getModifierIdentifier").invoke(modifier);
+                Object config = api.modConfigs().getField("ETCHINGS").get(null);
+                if (identifier != null && config != null) {
+                    entry = api.etchingConfig().getMethod("getEtchingConfig", identifier.getClass())
+                        .invoke(config, identifier);
+                }
             }
-            Object modifier = roll.getClass().getMethod("getModifier").invoke(roll);
-            Object identifier = modifier.getClass().getMethod("getModifierIdentifier").invoke(modifier);
-            if (identifier == null) {
-                return List.of();
-            }
-            Object config = api.modConfigs().getField("ETCHINGS").get(null);
-            if (config == null) {
-                return List.of();
-            }
-            Object entry = api.etchingConfig().getMethod("getEtchingConfig", identifier.getClass())
-                .invoke(config, identifier);
             if (entry == null) {
                 return List.of();
             }
             List<Component> lines = new ArrayList<>();
-            lines.add((Component) api.etchingTooltipLines()
-                .getMethod("name", entry.getClass(), ItemStack.class).invoke(null, entry, stack));
-            lines.add((Component) api.etchingTooltipLines()
-                .getMethod("tier", int.class).invoke(null,
-                    ((Number) roll.getClass().getMethod("getGreedTier").invoke(roll)).intValue()));
-            Object description = api.etchingTooltipLines()
-                .getMethod("description", entry.getClass(), ItemStack.class, boolean.class)
-                .invoke(null, entry, stack, false);
-            if (description instanceof List<?> values) {
-                values.stream().filter(Component.class::isInstance).map(Component.class::cast).forEach(lines::add);
+            Object rawName = entry.getClass().getMethod("getName").invoke(entry);
+            int nameRgb = 0xFFFFFF;
+            try {
+                Object nameColors = api.etchingRoll().getMethod("nameColorsOf", ItemStack.class).invoke(null, stack);
+                if (nameColors != null
+                    && nameColors.getClass().getMethod("baseRgb").invoke(nameColors) instanceof Number number) {
+                    nameRgb = number.intValue() & 0xFFFFFF;
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+                Object color = entry.getClass().getMethod("getComponentColor").invoke(entry);
+                if (color instanceof TextColor textColor) {
+                    nameRgb = textColor.getValue() & 0xFFFFFF;
+                }
             }
-            Object groups = entry.getClass().getMethod("getTypeGroups").invoke(entry);
+            if (rawName != null && !String.valueOf(rawName).isBlank()) {
+                final int titleRgb = nameRgb;
+                lines.add(new net.minecraft.network.chat.TextComponent(String.valueOf(rawName))
+                    .withStyle(style -> style.withColor(TextColor.fromRgb(titleRgb))));
+            }
+            if (roll != null) {
+                int greedTier = ((Number) roll.getClass().getMethod("getGreedTier").invoke(roll)).intValue();
+                Object tierLine = api.etchingTooltipLines().getMethod("tier", int.class).invoke(null, greedTier);
+                if (tierLine instanceof Component tierComponent && !tierComponent.getString().isBlank()) {
+                    lines.add(tierComponent);
+                }
+            }
+            Class<?> helper = Class.forName("iskallia.vault.gear.etching.EtchingHelper", false,
+                stack.getItem().getClass().getClassLoader());
+            Object etching = helper.getMethod("getEtching", ItemStack.class).invoke(null, stack);
+            String rawDesc = String.valueOf(entry.getClass().getMethod("getDescription").invoke(entry));
+            Object formatted = helper.getMethod("formatDescription", String.class, java.util.Optional.class)
+                .invoke(null, rawDesc, etching);
+            if (formatted != null && !String.valueOf(formatted).isBlank()) {
+                net.minecraft.network.chat.MutableComponent desc =
+                    new net.minecraft.network.chat.TextComponent("");
+                int currentRgb = 0xAAAAAA;
+                java.util.regex.Matcher matcher =
+                    java.util.regex.Pattern.compile("<([^>]+)>").matcher(String.valueOf(formatted));
+                int cursor = 0;
+                while (matcher.find()) {
+                    if (matcher.start() > cursor) {
+                        final int spanRgb = currentRgb;
+                        desc.append(new net.minecraft.network.chat.TextComponent(
+                            String.valueOf(formatted).substring(cursor, matcher.start()))
+                            .withStyle(style -> style.withColor(TextColor.fromRgb(spanRgb))));
+                    }
+                    String tag = matcher.group(1).strip().toLowerCase(java.util.Locale.ROOT);
+                    net.minecraft.ChatFormatting named = net.minecraft.ChatFormatting.getByName(tag);
+                    if (named != null && named.getColor() != null) {
+                        currentRgb = named.getColor() & 0xFFFFFF;
+                    } else if (tag.startsWith("#") && tag.length() == 7) {
+                        try {
+                            currentRgb = Integer.parseInt(tag.substring(1), 16) & 0xFFFFFF;
+                        } catch (NumberFormatException ignored) {
+                        }
+                    } else if (tag.equals("reset") || tag.startsWith("/")) {
+                        currentRgb = 0xAAAAAA;
+                    }
+                    cursor = matcher.end();
+                }
+                if (cursor < String.valueOf(formatted).length()) {
+                    final int spanRgb = currentRgb;
+                    desc.append(new net.minecraft.network.chat.TextComponent(
+                        String.valueOf(formatted).substring(cursor))
+                        .withStyle(style -> style.withColor(TextColor.fromRgb(spanRgb))));
+                }
+                lines.add(desc);
+            }
+            if (lines.size() <= (roll != null ? 2 : 1)) {
+                Object coloredDescription = entry.getClass().getMethod("getColoredDescription").invoke(entry);
+                if (coloredDescription instanceof Component descComponent && !descComponent.getString().isBlank()) {
+                    lines.add(descComponent);
+                }
+            }
+            Object groups = entry.getClass().getMethod("getAllowedTypeGroups").invoke(entry);
+            if (!(groups instanceof List<?> groupList) || groupList.isEmpty()) {
+                groups = entry.getClass().getMethod("getTypeGroups").invoke(entry);
+            }
             if (groups instanceof List<?> values && !values.isEmpty()) {
-                lines.add(new net.minecraft.network.chat.TextComponent("Goes on: "
-                    + values.stream().map(String::valueOf).collect(java.util.stream.Collectors.joining(", "))));
+                List<String> names = values.stream().map(String::valueOf).toList();
+                String target = names.contains("Offensive") && names.contains("Defensive")
+                    && names.contains("Utility") ? "Any gear" : String.join(", ", names);
+                lines.add(new net.minecraft.network.chat.TextComponent("Goes on: ")
+                    .withStyle(style -> style.withColor(TextColor.fromRgb(0xAAAAAA)))
+                    .append(new net.minecraft.network.chat.TextComponent(target)
+                        .withStyle(style -> style.withColor(TextColor.fromRgb(0xFFFFFF)))));
+                lines.add(new net.minecraft.network.chat.TextComponent("Apply at the Etching Table")
+                    .withStyle(style -> style.withColor(TextColor.fromRgb(0x555555))));
             }
             return lines.stream().filter(Objects::nonNull).toList();
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
@@ -371,7 +540,10 @@ final class VaultHunters {
             List<Component> lines = new ArrayList<>();
             Object series = api.companionItem().getMethod("getPetSeries", ItemStack.class).invoke(null, stack);
             if (series != null) {
-                lines.add(new net.minecraft.network.chat.TextComponent("Series: " + title(String.valueOf(series))));
+                lines.add(new net.minecraft.network.chat.TextComponent("Series: ")
+                    .withStyle(style -> style.withColor(0xAAAAAA))
+                    .append(new net.minecraft.network.chat.TextComponent(title(String.valueOf(series)))
+                        .withStyle(style -> style.withColor(0x5555FF))));
             }
             Object temporal = optionalValue(api.companionItem()
                 .getMethod("getTemporalModifier", ItemStack.class).invoke(null, stack));
@@ -381,8 +553,10 @@ final class VaultHunters {
                 if (separator >= 0) {
                     path = path.substring(separator + 1);
                 }
-                lines.add(new net.minecraft.network.chat.TextComponent("Temporal Modifier: "
-                    + title(path.replace('_', ' '))));
+                lines.add(new net.minecraft.network.chat.TextComponent("Temporal Modifier")
+                    .withStyle(style -> style.withColor(0x5555FF)));
+                lines.add(new net.minecraft.network.chat.TextComponent(" " + title(path.replace('_', ' ')))
+                    .withStyle(style -> style.withColor(0xFF5555)));
             }
             return lines;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {

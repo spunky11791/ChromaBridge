@@ -3,9 +3,9 @@ package com.spunky.chromabridge.neoforge;
 import com.spunky.chromabridge.ItemRarity;
 import com.spunky.chromabridge.TooltipMerge;
 import com.spunky.chromabridge.TooltipText;
+import java.util.ArrayList;
 import java.util.List;
 import net.minecraft.network.chat.Component;
-import net.minecraft.network.chat.TextColor;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Rarity;
@@ -18,23 +18,39 @@ final class ItemInspector {
     }
 
     static Inspection inspect(ItemStack stack, Player player) {
-        Component name = name(stack);
+        Component name = NeoForgeAnsiColors.mapComponent(name(stack));
         List<List<TooltipText.Segment>> lines = NativeChat.tooltip(stack, player);
         if (lines.isEmpty()) {
             lines = NativeChat.segments(name);
         }
-        if (net.neoforged.fml.ModList.get().isLoaded("apotheosis")) {
-            lines = TooltipMerge.merge(lines, NativeChat.apotheosisAttributeLines(stack));
+        List<List<TooltipText.Segment>> fallbacks = new ArrayList<>();
+        fallbacks.addAll(NativeChat.enchantments(stack));
+        fallbacks.addAll(NativeChat.loreLines(stack));
+        fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
+        fallbacks.addAll(NativeChat.unbreakableLines(stack));
+        var energy = stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.ITEM);
+        if (energy != null && energy.getMaxEnergyStored() > 0) {
+            fallbacks.add(List.of(
+                new TooltipText.Segment("Stored energy: ", 0xAAAAAA),
+                new TooltipText.Segment(energy.getEnergyStored() + " / " + energy.getMaxEnergyStored() + " FE", 0x55FF55)));
         }
-        lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
-        lines = TooltipMerge.merge(lines, NativeChat.containerSummary(stack));
-        lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
-        lines = TooltipMerge.merge(lines, List.of());
+        addAe2CellLines(stack, fallbacks);
+        fallbacks.addAll(NativeChat.containerSummary(stack));
+        fallbacks.addAll(NativeChat.deepItemData(stack));
+        lines = TooltipMerge.merge(lines, fallbacks);
+        lines = NeoForgeAnsiColors.mapSegments(lines);
 
         Rarity vanilla = vanillaRarity(stack);
-        int vanillaRgb = vanilla == null || vanilla.color().getColor() == null ? 0xFFFFFF : vanilla.color().getColor() & 0xFFFFFF;
-        ItemRarity.Result rarity = ItemRarity.resolve(null, null, nameColor(name, lines),
-            vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, false);
+        String vanillaName = vanilla == null ? null : vanilla.name();
+        String apotheosisPath = NativeChat.apotheosisRarityPath(stack);
+        ItemRarity.Result rarity;
+        if (apotheosisPath != null && !apotheosisPath.isBlank()) {
+            rarity = ItemRarity.resolveApotheosisFirst(apotheosisPath, vanillaName);
+        } else {
+            List<String> plainLines = TooltipText.plain(lines).lines().toList();
+            ItemRarity.Result tooltipRarity = ItemRarity.fromTooltipLines(plainLines);
+            rarity = tooltipRarity != null ? tooltipRarity : ItemRarity.vanilla(vanillaName);
+        }
         return new Inspection(name, lines, rarity.name(), rarity.rgb());
     }
 
@@ -47,6 +63,44 @@ final class ItemInspector {
         }
     }
 
+    private static void addAe2CellLines(ItemStack stack, List<List<TooltipText.Segment>> out) {
+        try {
+            ClassLoader loader = stack.getItem().getClass().getClassLoader();
+            Class<?> cellClass = Class.forName("appeng.items.storage.BasicStorageCell", false, loader);
+            if (!cellClass.isInstance(stack.getItem())) {
+                return;
+            }
+            int totalBytes = ((Number) cellClass.getMethod("getBytes", ItemStack.class)
+                .invoke(stack.getItem(), stack)).intValue();
+            int totalTypes = ((Number) cellClass.getMethod("getTotalTypes", ItemStack.class)
+                .invoke(stack.getItem(), stack)).intValue();
+            long usedBytes = 0L;
+            long usedTypes = 0L;
+            try {
+                Class<?> cells = Class.forName("appeng.api.storage.StorageCells", false, loader);
+                Object inv = cells.getMethod("getCellInventory", ItemStack.class,
+                    Class.forName("appeng.api.storage.cells.ISaveProvider", false, loader))
+                    .invoke(null, stack, null);
+                if (inv != null) {
+                    usedBytes = ((Number) inv.getClass().getMethod("getUsedBytes").invoke(inv)).longValue();
+                    usedTypes = ((Number) inv.getClass().getMethod("getStoredItemTypes").invoke(inv)).longValue();
+                }
+            } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            }
+            out.add(List.of(
+                new TooltipText.Segment(usedBytes + " ", 0x55FF55),
+                new TooltipText.Segment("of ", 0xAAAAAA),
+                new TooltipText.Segment(totalBytes + " ", 0x5555FF),
+                new TooltipText.Segment("Bytes Used", 0xAAAAAA)));
+            out.add(List.of(
+                new TooltipText.Segment(usedTypes + " ", 0x55FF55),
+                new TooltipText.Segment("of ", 0xAAAAAA),
+                new TooltipText.Segment(totalTypes + " ", 0x5555FF),
+                new TooltipText.Segment("Types", 0xAAAAAA)));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+    }
+
     private static Rarity vanillaRarity(ItemStack stack) {
         try {
             return stack.getRarity();
@@ -55,16 +109,4 @@ final class ItemInspector {
             return null;
         }
     }
-
-    private static Integer nameColor(Component name, List<List<TooltipText.Segment>> lines) {
-        TextColor color = name.getStyle().getColor();
-        if (color != null) {
-            return color.getValue() & 0xFFFFFF;
-        }
-        if (!lines.isEmpty() && !lines.get(0).isEmpty() && lines.get(0).get(0).rgb() >= 0) {
-            return lines.get(0).get(0).rgb();
-        }
-        return null;
-    }
-
 }

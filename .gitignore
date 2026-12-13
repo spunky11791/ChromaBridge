@@ -10,3 +10,4 @@
 *.jar.bak
 *.log
 .DS_Store
+**/run/config/chromabridge.toml

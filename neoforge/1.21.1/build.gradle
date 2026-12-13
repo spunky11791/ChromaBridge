@@ -1,6 +1,7 @@
 plugins {
     id 'java-library'
     id 'maven-publish'
+    id 'com.gradleup.shadow' version '8.3.8'
     id 'net.neoforged.moddev' version '2.0.80'
 }
 
@@ -49,19 +50,61 @@ neoForge {
     }
 }
 
+repositories {
+    maven { url = 'https://maven.theillusivec4.top/' }
+}
+
 dependencies {
-    implementation('com.spunky.chromabridge:common:1.0.0') { transitive = false }
+    compileOnly('top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1:api')
+    compileOnly('com.spunky.chromabridge:common:1.0.0') { transitive = false }
     commonBundle('com.spunky.chromabridge:common:1.0.0') { transitive = false }
+}
+
+def configurePrivateRelocations = { task ->
+    task.exclude 'META-INF/versions/**'
+    task.exclude 'META-INF/*.SF'
+    task.exclude 'META-INF/*.DSA'
+    task.exclude 'META-INF/*.RSA'
+    task.exclude 'META-INF/*.EC'
+    task.exclude 'META-INF/*.kotlin_module'
+    task.exclude 'module-info.class'
+    task.exclude 'javax/annotation/**'
+    task.mergeServiceFiles()
+    task.relocate 'club.minnced', 'com.spunky.chromabridge.shaded.club.minnced'
+    task.relocate 'com.electronwill', 'com.spunky.chromabridge.shaded.electronwill'
+    task.relocate 'com.fasterxml', 'com.spunky.chromabridge.shaded.fasterxml'
+    task.relocate 'com.google', 'com.spunky.chromabridge.shaded.google'
+    task.relocate 'com.neovisionaries', 'com.spunky.chromabridge.shaded.neovisionaries'
+    task.relocate 'com.vdurmont', 'com.spunky.chromabridge.shaded.vdurmont'
+    task.relocate 'gnu.trove', 'com.spunky.chromabridge.shaded.trove'
+    task.relocate 'kotlin', 'com.spunky.chromabridge.shaded.kotlin'
+    task.relocate 'net.dv8tion', 'com.spunky.chromabridge.shaded.dv8tion'
+    task.relocate 'okhttp3', 'com.spunky.chromabridge.shaded.okhttp3'
+    task.relocate 'okio', 'com.spunky.chromabridge.shaded.okio'
+    task.relocate 'org.apache', 'com.spunky.chromabridge.shaded.apache'
+    task.relocate 'org.intellij', 'com.spunky.chromabridge.shaded.intellij'
+    task.relocate 'org.jetbrains', 'com.spunky.chromabridge.shaded.jetbrains'
+    task.relocate 'org.json', 'com.spunky.chromabridge.shaded.json'
+    task.relocate 'tomp2p', 'com.spunky.chromabridge.shaded.tomp2p'
+    task.duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+}
+
+def privateCommonRuntimeJar = tasks.register('privateCommonRuntimeJar',
+    com.github.jengelman.gradle.plugins.shadow.tasks.ShadowJar) {
+    archiveClassifier = 'private-runtime'
+    destinationDirectory = layout.buildDirectory.dir('privateRuntime')
+    configurations = []
+    dependsOn project.configurations.commonBundle.buildDependencies
+    from {
+        project.configurations.commonBundle.collect { zipTree(it) }
+    }
+    configurePrivateRelocations(delegate)
 }
 
 def commonRuntimeDir = layout.buildDirectory.dir('generated/commonRuntime')
 def expandCommonRuntime = tasks.register('expandCommonRuntime', Sync) {
-    dependsOn configurations.commonBundle.buildDependencies
-    from {
-        configurations.commonBundle.collect {
-            zipTree(it).matching { include 'com/spunky/chromabridge/**' }
-        }
-    }
+    dependsOn privateCommonRuntimeJar
+    from { zipTree(privateCommonRuntimeJar.get().archiveFile.get().asFile) }
     into commonRuntimeDir
 }
 sourceSets.main.output.dir(commonRuntimeDir, builtBy: expandCommonRuntime)
@@ -95,20 +138,20 @@ tasks.named('processResources', ProcessResources).configure {
 }
 
 tasks.named('jar') {
-    dependsOn configurations.commonBundle.buildDependencies
-    exclude 'META-INF/versions/**'
-    exclude 'com/electronwill/nightconfig/**'
-    exclude 'javax/annotation/**'
-    from {
-        configurations.commonBundle.collect {
-            zipTree(it).matching {
-                exclude 'META-INF/versions/**'
-                exclude 'com/electronwill/nightconfig/**'
-                exclude 'javax/annotation/**'
-            }
-        }
-    }
-    duplicatesStrategy = DuplicatesStrategy.EXCLUDE
+    archiveClassifier = 'dev'
+    destinationDirectory = layout.buildDirectory.dir('devlibs')
+}
+
+tasks.named('shadowJar') {
+    archiveClassifier = ''
+    configurations = [project.configurations.commonBundle]
+    dependsOn project.configurations.commonBundle.buildDependencies
+    exclude { it.file != null && it.file.toPath().startsWith(commonRuntimeDir.get().asFile.toPath()) }
+    configurePrivateRelocations(delegate)
+}
+
+tasks.named('assemble') {
+    dependsOn tasks.named('shadowJar')
 }
 
 tasks.withType(JavaCompile).configureEach {

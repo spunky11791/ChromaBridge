@@ -28,21 +28,21 @@ public final class ChromaBridgeGameTests {
         var discord = dispatcher.getRoot().getChild("discord");
         var publicSource = helper.getLevel().getServer().createCommandSourceStack().withPermission(0);
         var operatorSource = helper.getLevel().getServer().createCommandSourceStack().withPermission(2);
-        if (root == null || discord == null || !discord.canUse(publicSource)
+        if (root == null || discord == null || root.getChild("shareitems") == null || !discord.canUse(publicSource)
             || root.getChild("discord") != null || !root.getChild("status").canUse(publicSource)
             || root.getChild("itemcards") != null
             || root.getChild("on").canUse(publicSource) || root.getChild("off").canUse(publicSource)
-            || root.getChild("viewdetails").canUse(publicSource) || root.getChild("mdchatname").canUse(publicSource)
+            || root.getChild("shareitems").canUse(publicSource)
+            || root.getChild("shareitems").getChild("on").canUse(publicSource)
+            || root.getChild("shareitems").getChild("off").canUse(publicSource)
             || root.getChild("reload").canUse(publicSource) || root.getChild("itemdump").canUse(publicSource)
-            || root.getChild("viewdetails").getChild("on").canUse(publicSource)
-            || root.getChild("viewdetails").getChild("off").canUse(publicSource)
             || root.getChild("mdchatname").getChild("on").canUse(publicSource)
             || root.getChild("mdchatname").getChild("off").canUse(publicSource)
-            || !root.getChild("on").canUse(operatorSource) || !root.getChild("viewdetails").canUse(operatorSource)
             || !root.getChild("mdchatname").canUse(operatorSource) || !root.getChild("reload").canUse(operatorSource)
             || !root.getChild("itemdump").canUse(operatorSource)
-            || !root.getChild("viewdetails").getChild("on").canUse(operatorSource)
-            || !root.getChild("viewdetails").getChild("off").canUse(operatorSource)
+            || !root.getChild("shareitems").canUse(operatorSource)
+            || !root.getChild("shareitems").getChild("on").canUse(operatorSource)
+            || !root.getChild("shareitems").getChild("off").canUse(operatorSource)
             || !root.getChild("mdchatname").getChild("on").canUse(operatorSource)
             || !root.getChild("mdchatname").getChild("off").canUse(operatorSource)) {
             helper.fail("Forge 1.20.1 command permission/mode tree differs from shared policy");
@@ -102,6 +102,18 @@ public final class ChromaBridgeGameTests {
             helper.fail("Inventory fallback should reject same-label items with distinct card data: "
                 + slotOnly + " / " + withHeld);
             return;
+        }
+        helper.succeed();
+    }
+
+    @GameTest(template = "empty")
+    public static void optionalAccessoryCandidatesAreSafe(GameTestHelper helper) {
+        Player player = helper.makeMockPlayer();
+        for (NativeChat.EquippedStack equipped : NativeChat.candidateStacks(player)) {
+            if (equipped.stack().isEmpty() || (equipped.location() != null && equipped.location().isBlank())) {
+                helper.fail("Accessory candidate contained an empty stack or blank slot label");
+                return;
+            }
         }
         helper.succeed();
     }

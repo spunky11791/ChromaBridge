@@ -1,12 +1,48 @@
 package com.spunky.chromabridge;
 
+import java.util.List;
 import java.util.Locale;
 
 /** Picks the rarity label and sidebar colour: mod rarity, then item name colour, then vanilla. */
 public final class ItemRarity {
     public record Result(String name, int rgb) { }
+    public record Split(Result modded, Result vanilla) { }
 
     private ItemRarity() {
+    }
+
+    public static Result resolveApotheosisFirst(String apotheosisPath, String vanillaName) {
+        Result apotheosis = apotheosis(apotheosisPath);
+        return apotheosis != null ? apotheosis : vanilla(vanillaName);
+    }
+
+    public static Result apotheosis(String registryPath) {
+        if (registryPath == null || registryPath.isBlank()) {
+            return null;
+        }
+        String path = registryPath.substring(registryPath.lastIndexOf(':') + 1)
+            .replace('-', '_').toLowerCase(Locale.ROOT);
+        return switch (path) {
+            case "common" -> new Result("Common", 0xAAAAAA);
+            case "uncommon" -> new Result("Uncommon", 0x55FF55);
+            case "rare" -> new Result("Rare", 0x5555FF);
+            case "epic" -> new Result("Epic", 0xBB55FF);
+            case "mythic" -> new Result("Mythic", 0xFF8C1A);
+            default -> null;
+        };
+    }
+
+    public static Result vanilla(String rarityName) {
+        if (rarityName == null || rarityName.isBlank()) {
+            return new Result("Common", 0xAAAAAA);
+        }
+        return switch (rarityName.strip().toLowerCase(Locale.ROOT)) {
+            case "common" -> new Result("Common", 0xAAAAAA);
+            case "uncommon" -> new Result("Uncommon", 0x55FF55);
+            case "rare" -> new Result("Rare", 0x5555FF);
+            case "epic" -> new Result("Epic", 0xBB55FF);
+            default -> new Result(title(rarityName), 0xAAAAAA);
+        };
     }
 
     /** Vault Hunters rarity names by their tooltip colour; used only for the_vault items without API data. */
@@ -23,6 +59,48 @@ public final class ItemRarity {
             case 0xF5901D -> "Legendary";
             default -> null;
         };
+    }
+
+    /** Reads an explicit "Rarity: <Tier>" tooltip line for mods without a dedicated API adapter. */
+    public static Result fromTooltipLines(List<String> lines) {
+        if (lines == null || lines.isEmpty()) {
+            return null;
+        }
+        for (String line : lines) {
+            if (line == null) {
+                continue;
+            }
+            String stripped = line.strip();
+            if (!stripped.toLowerCase(Locale.ROOT).startsWith("rarity:")) {
+                continue;
+            }
+            String tier = stripped.substring("rarity:".length()).strip();
+            if (tier.isEmpty()) {
+                continue;
+            }
+            Result known = apotheosis(tier);
+            if (known != null) {
+                return known;
+            }
+            return new Result(title(tier), vanilla(tier).rgb());
+        }
+        return null;
+    }
+
+    public static Split split(String modName, Integer modRgb, Integer nameRgb,
+                              String vanillaName, int vanillaRgb, boolean vaultItem) {
+        Result vanillaResult = new Result(title(vanillaName), vanillaRgb & 0xFFFFFF);
+        if (modName != null && !modName.isBlank()) {
+            int rgb = modRgb != null ? modRgb : nameRgb != null ? nameRgb : vanillaRgb;
+            return new Split(new Result(title(modName), rgb & 0xFFFFFF), vanillaResult);
+        }
+        if (nameRgb != null && vaultItem) {
+            String vault = vaultNameForColor(nameRgb);
+            if (vault != null) {
+                return new Split(new Result(vault, nameRgb & 0xFFFFFF), vanillaResult);
+            }
+        }
+        return new Split(null, nameRgb != null ? new Result(title(vanillaName), nameRgb & 0xFFFFFF) : vanillaResult);
     }
 
     public static Result resolve(String modName, Integer modRgb, Integer nameRgb,

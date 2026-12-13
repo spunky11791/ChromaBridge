@@ -4,7 +4,11 @@ plugins {
 
 def delegateBuild = tasks.register('delegateBuild', Exec) {
     workingDir projectDir
-    commandLine 'bash', 'gradlew', 'build'
+    def arguments = ['bash', 'gradlew', 'build']
+    if (System.getenv('CHROMABRIDGE_EXCLUDE_TESTS') == 'true') {
+        arguments.addAll(['-x', 'test'])
+    }
+    commandLine arguments
 }
 tasks.named('build') { dependsOn delegateBuild }
 

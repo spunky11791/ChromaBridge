@@ -25,6 +25,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 /** Compiled (remapped) Minecraft access for chat item links; no reflection. */
 final class NativeChat {
     record AdvancementAnnouncement(String playerName, String title) { }
+    record EquippedStack(ItemStack stack, String location) { }
 
     private static final int MAX_NODES = 4096;
     private static final int MAX_TOOLTIP_LINES = com.spunky.chromabridge.TooltipMerge.MAX_LINES;
@@ -102,8 +103,9 @@ final class NativeChat {
             pending.addAll(children(component));
         }
         List<String> names = new ArrayList<>();
-        for (ItemStack stack : inventory(player)) {
-            names.add(stack.getHoverName().getString());
+        for (EquippedStack equipped : candidateStacks(player)) {
+            names.add((equipped.location() == null ? "" : equipped.location() + "=")
+                + equipped.stack().getHoverName().getString());
         }
         return "component=" + (chat == null ? "null" : chat.getClass().getName()) + ", text=\""
             + (chat == null ? "" : chat.getString()) + "\", raw=\"" + rawText + "\", hovers=" + hovers
@@ -174,11 +176,12 @@ final class NativeChat {
 
     private static List<ItemLinkResolver.Candidate> candidates(Player player) {
         List<ItemLinkResolver.Candidate> candidates = new ArrayList<>();
-        for (ItemStack stack : inventory(player)) {
+        for (EquippedStack equipped : candidateStacks(player)) {
+            ItemStack stack = equipped.stack();
             List<String> tooltipLines = TooltipText.plain(tooltip(stack, player)).lines().toList();
             candidates.add(new ItemLinkResolver.Candidate(
                 List.of(stack.getHoverName().getString(), stack.getDisplayName().getString()), tooltipLines,
-                () -> card(stack, player)));
+                () -> card(stack, player, equipped.location())));
         }
         return candidates;
     }
@@ -201,7 +204,39 @@ final class NativeChat {
         return stacks;
     }
 
+    static List<EquippedStack> candidateStacks(Player player) {
+        List<EquippedStack> equipped = new ArrayList<>();
+        java.util.Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (ItemStack stack : inventory(player)) {
+            if (seen.add(stack)) {
+                equipped.add(new EquippedStack(stack, null));
+            }
+        }
+        if (player != null && net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("trinkets")) {
+            appendAccessories(equipped, seen, player);
+        }
+        return List.copyOf(equipped);
+    }
+
+    private static void appendAccessories(List<EquippedStack> equipped, java.util.Set<ItemStack> seen, Player player) {
+        try {
+            for (EquippedStack accessory : TrinketLinks.equipped(player)) {
+                if (seen.add(accessory.stack())) {
+                    equipped.add(accessory);
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            if (WARNINGS.getAndIncrement() < 10) {
+                LOGGER.log(System.Logger.Level.WARNING, "Trinkets item-link lookup unavailable", failure);
+            }
+        }
+    }
+
     static ItemCard card(ItemStack stack, Player player) {
+        return card(stack, player, null);
+    }
+
+    private static ItemCard card(ItemStack stack, Player player, String location) {
         ItemInspector.Inspection inspection = ItemInspector.inspect(stack, player);
         String id = "unknown:item";
         try {
@@ -209,8 +244,12 @@ final class NativeChat {
         } catch (Throwable exception) {
             warn("id", stack, exception);
         }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>(inspection.lines());
+        if (location != null) {
+            lines.add(List.of(new TooltipText.Segment(location, 0xAAAAAA)));
+        }
         return new ItemCard(inspection.name().getString().strip(), id, stack.getCount(), inspection.rarityName(),
-            inspection.rgb(), List.of(), TooltipText.plain(inspection.lines()), TooltipText.ansi(inspection.lines()));
+            inspection.rgb(), List.of(), TooltipText.plain(lines), TooltipText.ansi(lines));
     }
 
     static void warn(String part, ItemStack stack, Throwable failure) {

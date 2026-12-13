@@ -21,9 +21,11 @@ gradle.projectsEvaluated {
         project(':fabric:1.21.1')
     ]
     def delegates = targetProjects.collect { it.tasks.named('delegateBuild').get() }
+    def excludeChildTests = gradle.startParameter.excludedTaskNames.contains('test')
     delegates.eachWithIndex { delegate, index ->
         delegate.dependsOn(commonTest, commonJar)
         delegate.mustRunAfter(index == 0 ? commonJar : delegates[index - 1])
+        delegate.environment('CHROMABRIDGE_EXCLUDE_TESTS', excludeChildTests.toString())
     }
 
     def gameTestTasks = targetProjects.collect { it.tasks.named('runGameTestServer').get() }

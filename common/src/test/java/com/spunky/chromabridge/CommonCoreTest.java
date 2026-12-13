@@ -15,24 +15,24 @@ import org.junit.jupiter.api.io.TempDir;
 final class CommonCoreTest {
     @Test
     void mapsSixteenColorsAndKeepsBlackVisible() {
-        assertEquals("0;37", AnsiText.colorCode(0x000000));
-        assertEquals("0;37", AnsiText.colorCode(0x555555));
-        assertEquals("0;37", AnsiText.colorCode(0x202020));
-        assertEquals("0;34", AnsiText.colorCode(0x30004A));
+        assertEquals("1;37", AnsiText.colorCode(0x000000));
+        assertEquals("1;37", AnsiText.colorCode(0x555555));
+        assertEquals("1;37", AnsiText.colorCode(0x202020));
+        assertEquals("1;35", AnsiText.colorCode(0x30004A));
         assertEquals("1;31", AnsiText.colorCode(0xAA0000));
-        assertEquals("0;34", AnsiText.colorCode(0x0000AA));
-        assertEquals("0;34", AnsiText.colorCode(0x000055));
-        assertEquals("0;34", AnsiText.colorCode(0x202060));
-        assertEquals("0;34", AnsiText.colorCode(0x302080));
+        assertEquals("1;34", AnsiText.colorCode(0x0000AA));
+        assertEquals("1;34", AnsiText.colorCode(0x000055));
+        assertEquals("1;34", AnsiText.colorCode(0x202060));
+        assertEquals("1;34", AnsiText.colorCode(0x302080));
         assertEquals("1;31", AnsiText.colorCode(0xE00000));
         assertEquals("1;31", AnsiText.colorCode(0xE60000));
-        assertEquals("0;31", AnsiText.colorCode(0xE70000));
-        assertEquals("0;32", AnsiText.colorCode(0x00AA00));
-        assertEquals("0;33", AnsiText.colorCode(0xAA5500));
-        assertEquals("0;34", AnsiText.colorCode(0x000080));
-        assertEquals("0;35", AnsiText.colorCode(0xAA00AA));
-        assertEquals("0;36", AnsiText.colorCode(0x00AAAA));
-        assertEquals("0;37", AnsiText.colorCode(0xAAAAAA));
+        assertEquals("1;31", AnsiText.colorCode(0xE70000));
+        assertEquals("1;32", AnsiText.colorCode(0x00AA00));
+        assertEquals("1;33", AnsiText.colorCode(0xAA5500));
+        assertEquals("1;34", AnsiText.colorCode(0x000080));
+        assertEquals("1;35", AnsiText.colorCode(0xAA00AA));
+        assertEquals("1;36", AnsiText.colorCode(0x00AAAA));
+        assertEquals("1;37", AnsiText.colorCode(0xAAAAAA));
         assertEquals("1;31", AnsiText.colorCode(0xFF5555));
         assertEquals("1;32", AnsiText.colorCode(0x55FF55));
         assertEquals("1;33", AnsiText.colorCode(0xFFFF55));
@@ -40,9 +40,17 @@ final class CommonCoreTest {
         assertEquals("1;35", AnsiText.colorCode(0xFF55FF));
         assertEquals("1;36", AnsiText.colorCode(0x55FFFF));
         assertEquals("1;37", AnsiText.colorCode(0xFFFFFF));
-        for (int color : List.of(0x0000AA, 0x000055, 0x202060, 0x302080, 0xAA0000, 0x30004A)) {
+        assertEquals("1;33", AnsiText.colorCode(0xED7014));
+        assertEquals("1;33", AnsiText.colorCode(0xFFAA00));
+        assertEquals("1;35", AnsiText.colorCode(0xBB55FF));
+        assertEquals("1;34", AnsiText.colorCode(0x5555FF));
+        assertEquals("1;36", AnsiText.colorCode(0x55FFFF));
+        assertEquals("1;32", AnsiText.colorCode(0x55FF55));
+        assertEquals("1;35", AnsiText.colorCode(0xAA00AA));
+        for (int color : List.of(0x0000AA, 0x000055, 0x202060, 0x302080, 0xAA0000, 0x30004A,
+            0xED7014, 0xFFAA00, 0x5555FF, 0x55FFFF, 0x55FF55, 0xAA00AA)) {
             String code = AnsiText.colorCode(color);
-            assertFalse(code.equals("0;30") || code.equals("1;30"), Integer.toHexString(color));
+            assertTrue(code.startsWith("1;"), Integer.toHexString(color));
         }
         assertEquals("1;31", AnsiText.colorCode(0xAA0000));
     }
@@ -55,13 +63,13 @@ final class CommonCoreTest {
 
         String ansi = TooltipText.ansi(lines);
 
-        assertTrue(ansi.contains("\u001b[0;34mSoul Quantity"));
-        assertTrue(ansi.contains("\u001b[0;37m; Right-click hint"));
+        assertTrue(ansi.contains("\u001b[1;34mSoul Quantity"));
+        assertTrue(ansi.contains("\u001b[1;37m; Right-click hint"));
         assertFalse(ansi.contains("\u001b[0;30m"));
         assertFalse(ansi.contains("\u001b[1;30m"));
 
         String legacyBlue = TooltipText.ansi(List.of(List.of(new TooltipText.Segment("§1blue", 0xFFFFFF))));
-        assertTrue(legacyBlue.contains("\u001b[0;34mblue"));
+        assertTrue(legacyBlue.contains("\u001b[1;34mblue"));
     }
 
     @Test
@@ -217,6 +225,34 @@ final class CommonCoreTest {
     }
 
     @Test
+    void itemSharingDefaultsOnAndPersistsAcrossReload(@TempDir Path temporaryDirectory) throws Exception {
+        Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+
+        assertTrue(store.load().enableItemSharing());
+        assertFalse(store.setItemSharing(false).enableItemSharing());
+        String persistedToml = Files.readString(configPath);
+        assertTrue(persistedToml.contains("enable_item_sharing = false"), persistedToml);
+        assertFalse(new BridgeConfigStore(configPath).load().enableItemSharing(), persistedToml);
+    }
+
+    @Test
+    void itemSharingMigrationPreservesExistingFalseValueAndCredentials(@TempDir Path temporaryDirectory)
+        throws Exception {
+        Path configPath = temporaryDirectory.resolve("chromabridge.toml");
+        Files.writeString(configPath, "bot_token = \"preserve-me\"\nchannel_id = \"123456789012345678\"\n"
+            + "enable_item_sharing = false\n");
+
+        BridgeConfig loaded = new BridgeConfigStore(configPath).load();
+        String migrated = Files.readString(configPath);
+        assertFalse(loaded.enableItemSharing());
+        assertEquals("preserve-me", loaded.botToken());
+        assertEquals("123456789012345678", loaded.channelId());
+        assertTrue(migrated.contains("# Allow item sharing to Discord through /showitem and inventory chat-link hotkeys, including Quark or Apotheosis hotkeys; players see a hoverable link in Minecraft chat and a matching card in Discord."));
+        assertTrue(migrated.contains("enable_item_sharing = false"));
+    }
+
+    @Test
     void generatedTomlKeepsSectionSpacingAndCommentsAfterSaves(@TempDir Path temporaryDirectory) throws Exception {
         Path configPath = temporaryDirectory.resolve("config/chromabridge.toml");
         BridgeConfigStore store = new BridgeConfigStore(configPath);
@@ -232,7 +268,8 @@ final class CommonCoreTest {
         assertTrue(generated.contains("bot_token = \"\""));
         assertTrue(generated.contains("invite_url = \"\""));
         assertTrue(generated.contains("enable_discord_command = true"));
-        assertTrue(generated.contains("use_view_details_button = true"));
+        assertTrue(generated.contains("# Allow item sharing to Discord through /showitem and inventory chat-link hotkeys, including Quark or Apotheosis hotkeys; players see a hoverable link in Minecraft chat and a matching card in Discord."));
+        assertTrue(generated.contains("enable_item_sharing = true"));
         assertTrue(generated.contains("message_group_window_seconds = 0"));
         assertTrue(generated.contains("show_join_leave_messages = true"));
         assertTrue(generated.contains("announce_connection_status = true"));
@@ -282,7 +319,7 @@ final class CommonCoreTest {
             assertTrue(index + 1 < lines.length && lines[index + 1].isBlank(),
                 "Each setting must be followed by a blank line: " + lines[index]);
         }
-        assertEquals(18, settingCount, "Generated config must preserve all existing setting keys");
+        assertEquals(20, settingCount, "Generated config must preserve all existing setting keys");
     }
 
     @Test
@@ -338,8 +375,7 @@ final class CommonCoreTest {
         BridgeConfig loaded = store.load();
         BridgeConfig reloaded = new BridgeConfigStore(configPath).load();
         String persistedToml = Files.readString(configPath);
-        assertTrue(loaded.useViewDetailsButton());
-        assertTrue(reloaded.useViewDetailsButton());
+        assertFalse(persistedToml.contains("use_view_details_button"), persistedToml);
         assertFalse(reloaded.debugItemCards());
         assertFalse(persistedToml.contains("enable_item_cards"), persistedToml);
         assertTrue(persistedToml.contains("debug_item_cards = false"), persistedToml);
@@ -467,8 +503,8 @@ final class CommonCoreTest {
         String colored = AnsiText.codeBlock(AnsiText.colorize("tooltip", 0x555555)
             + AnsiText.colorize(" dark RGB", 0x30004A), 1800);
 
-        assertTrue(colored.startsWith("```ansi\n\u001b[0;37m"));
-        assertTrue(colored.contains("\u001b[0;34m dark RGB"));
+        assertTrue(colored.startsWith("```ansi\n\u001b[1;37m"));
+        assertTrue(colored.contains("\u001b[1;35m dark RGB"));
         assertFalse(colored.contains("\u001b[0;30m"));
         assertFalse(colored.contains("\u001b[1;30m"));
     }
@@ -501,7 +537,7 @@ final class CommonCoreTest {
 
     @Test
     void itemDetailsCacheIsBoundedAndExpires() {
-        ItemDetailsCache cache = new ItemDetailsCache(1, 60_000);
+        ItemDetailsCache cache = new ItemDetailsCache(1);
         String firstKey = cache.store(new ItemCard("First", "test:first", 1, 0xFFFFFF, List.of(), "details"));
         String secondKey = cache.store(new ItemCard("Second", "test:second", 1, 0xFFFFFF, List.of(), "more"));
 
@@ -519,7 +555,6 @@ final class CommonCoreTest {
             BridgeTranslations.text("xx_zz", "en_us", "players_online", "Ada"));
         assertEquals("de_de", BridgeTranslations.selectLocale("de-DE", "en_us"));
     }
-
 
     private static ItemLinkResolver.Candidate candidate(String card, String... names) {
         return new ItemLinkResolver.Candidate(List.of(names),
@@ -612,7 +647,7 @@ final class CommonCoreTest {
         assertEquals("Level: 50\nRepairs\nplain", TooltipText.plain(lines));
         String ansi = TooltipText.ansi(lines);
         assertTrue(ansi.contains("\u001b[1;36m50"));
-        assertTrue(ansi.contains("\u001b[0;37mRepairs"));
+        assertTrue(ansi.contains("\u001b[1;37mRepairs"));
         assertTrue(ansi.contains("\u001b[1;37mplain"));
     }
 
@@ -642,9 +677,9 @@ final class CommonCoreTest {
         String ansi = TooltipText.ansi(lines);
 
         assertEquals("before black dark blue aqua reset", plain);
-        assertTrue(ansi.contains("\u001b[0;37mblack"));
-        assertTrue(ansi.contains("\u001b[0;37mdark"));
-        assertTrue(ansi.contains("\u001b[0;34mblue"));
+        assertTrue(ansi.contains("\u001b[1;37mblack"));
+        assertTrue(ansi.contains("\u001b[1;37mdark"));
+        assertTrue(ansi.contains("\u001b[1;34mblue"));
         assertTrue(ansi.contains("\u001b[1;36maqua"));
         assertTrue(ansi.contains("\u001b[1;37mreset"));
         assertFalse(ansi.contains("\u00a7"));
@@ -779,7 +814,7 @@ final class CommonCoreTest {
         assertEquals(3, DiscordRelay.selectStatusPin(pins, bot, "3").getIdLong());
         assertEquals(2, DiscordRelay.selectStatusPin(pins, bot, "1").getIdLong());
         assertEquals(List.of(newerStatus), DiscordRelay.duplicateStatusPins(pins, bot, 2));
-        assertEquals(List.of(legacyStatus), DiscordRelay.legacyBotPins(pins, bot));
+        assertEquals(List.of(), DiscordRelay.legacyBotPins(pins, bot));
         assertNull(DiscordRelay.selectStatusPin(List.of(userPin, legacyStatus, userLegacyPin), bot, null));
     }
 
@@ -814,6 +849,42 @@ final class CommonCoreTest {
         var vanilla = ItemRarity.resolve(null, null, null, "RARE", 0x55FFFF, false);
         assertEquals("Rare", vanilla.name());
         assertEquals(0x55FFFF, vanilla.rgb());
+    }
+
+    @Test
+    void apotheosisTiersUseTheRequestedDiscordPaletteBeforeVanillaRarity() {
+        assertEquals(new ItemRarity.Result("Common", 0xAAAAAA),
+            ItemRarity.resolveApotheosisFirst("apotheosis:common", "EPIC"));
+        assertEquals(new ItemRarity.Result("Uncommon", 0x55FF55),
+            ItemRarity.resolveApotheosisFirst("uncommon", "COMMON"));
+        assertEquals(new ItemRarity.Result("Rare", 0x5555FF),
+            ItemRarity.resolveApotheosisFirst("rare", "COMMON"));
+        assertEquals(new ItemRarity.Result("Epic", 0xBB55FF),
+            ItemRarity.resolveApotheosisFirst("epic", "COMMON"));
+        assertEquals(new ItemRarity.Result("Mythic", 0xFF8C1A),
+            ItemRarity.resolveApotheosisFirst("mythic", "COMMON"));
+        assertEquals(new ItemRarity.Result("Rare", 0x5555FF),
+            ItemRarity.resolveApotheosisFirst("unknown", "RARE"));
+        assertEquals(new ItemRarity.Result("Common", 0xAAAAAA),
+            ItemRarity.resolveApotheosisFirst(null, null));
+    }
+
+    @Test
+    void apotheosisRarityPrecedesVanillaAndUsesDiscordAccentPalette() {
+        assertEquals(new ItemRarity.Result("Common", 0xAAAAAA),
+            ItemRarity.resolveApotheosisFirst("apotheosis:common", "EPIC"));
+        assertEquals(new ItemRarity.Result("Uncommon", 0x55FF55),
+            ItemRarity.resolveApotheosisFirst("uncommon", "COMMON"));
+        assertEquals(new ItemRarity.Result("Rare", 0x5555FF),
+            ItemRarity.resolveApotheosisFirst("rare", "COMMON"));
+        assertEquals(new ItemRarity.Result("Epic", 0xBB55FF),
+            ItemRarity.resolveApotheosisFirst("epic", "COMMON"));
+        assertEquals(new ItemRarity.Result("Mythic", 0xFF8C1A),
+            ItemRarity.resolveApotheosisFirst("mythic", "COMMON"));
+        assertEquals(new ItemRarity.Result("Rare", 0x5555FF),
+            ItemRarity.resolveApotheosisFirst("unknown", "RARE"));
+        assertEquals(new ItemRarity.Result("Common", 0xAAAAAA),
+            ItemRarity.resolveApotheosisFirst(null, null));
     }
 
     @Test
@@ -852,7 +923,7 @@ final class CommonCoreTest {
         assertEquals(List.of("Item", "Looting III", "Fortune III"),
             merged.stream().map(line -> TooltipText.plain(List.of(line))).toList());
         assertEquals(1, ansi.split("Looting III", -1).length - 1);
-        assertTrue(ansi.contains("\u001b[0;37mLooting III"));
+        assertTrue(ansi.contains("\u001b[1;37mLooting III"));
     }
 
     @Test

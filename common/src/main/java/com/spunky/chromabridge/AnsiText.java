@@ -2,74 +2,53 @@ package com.spunky.chromabridge;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Map;
 
 public final class AnsiText {
     private static final String RESET = "\u001b[0m";
     private static final String PREFIX = "```ansi\n";
     private static final String SUFFIX = "\n```";
-    private static final int[][] PALETTE = {
-        {0xAA0000, 0x31}, {0x00AA00, 0x32}, {0xAA5500, 0x33}, {0x0000AA, 0x34},
-        {0xAA00AA, 0x35}, {0x00AAAA, 0x36}, {0xAAAAAA, 0x37}, {0x555555, 0}
-    };
-    private static final Map<Integer, String> EXACT = Map.ofEntries(
-        Map.entry(0xAA0000, "0;31"), Map.entry(0x00AA00, "0;32"),
-        Map.entry(0xAA5500, "0;33"),
-        Map.entry(0xAA00AA, "0;35"), Map.entry(0x00AAAA, "0;36"),
-        Map.entry(0xAAAAAA, "0;37"), Map.entry(0x555555, "0;37"),
-        Map.entry(0xFF5555, "1;31"), Map.entry(0x55FF55, "1;32"),
-        Map.entry(0xFFFF55, "1;33"), Map.entry(0x5555FF, "1;34"),
-        Map.entry(0xFF55FF, "1;35"), Map.entry(0x55FFFF, "1;36"),
-        Map.entry(0xFFFFFF, "1;37"), Map.entry(0x000000, "0;37")
-    );
-
     private AnsiText() {
     }
 
     public static String colorCode(int rgb) {
         int color = rgb & 0xFFFFFF;
-        if (isDarkRed(color)) {
-            return "1;31";
-        }
-        if (isDarkBlue(color)) {
-            return "0;34";
-        }
-        if (isDarkGray(color)) {
-            return "0;37";
-        }
         int red = (color >> 16) & 255;
         int green = (color >> 8) & 255;
         int blue = color & 255;
-        if (blue > red && blue > green && red * 299 + green * 587 + blue * 114 < 69_000) {
-            return "0;34";
+        int maximum = Math.max(red, Math.max(green, blue));
+        int minimum = Math.min(red, Math.min(green, blue));
+        int delta = maximum - minimum;
+        if (delta < 18) {
+            return "1;37";
         }
-        if (red * 299 + green * 587 + blue * 114 < 69_000) {
-            return "0;37";
+
+        double hue;
+        if (maximum == red) {
+            hue = 60.0 * (((green - blue) / (double) delta) % 6.0);
+        } else if (maximum == green) {
+            hue = 60.0 * ((blue - red) / (double) delta + 2.0);
+        } else {
+            hue = 60.0 * ((red - green) / (double) delta + 4.0);
         }
-        String exact = EXACT.get(color);
-        if (exact != null) {
-            return exact;
+        if (hue < 0.0) {
+            hue += 360.0;
         }
-        int bestIndex = 0;
-        long bestDistance = Long.MAX_VALUE;
-        for (int index = 0; index < PALETTE.length; index++) {
-            int candidate = PALETTE[index][0];
-            long distance = distance(color, candidate);
-            if (distance < bestDistance) {
-                bestDistance = distance;
-                bestIndex = index;
-            }
+        if (hue < 18.0 || hue >= 345.0) {
+            return "1;31";
         }
-        return switch (bestIndex) {
-            case 0 -> "0;31";
-            case 1 -> "0;32";
-            case 2 -> "0;33";
-            case 3 -> "0;34";
-            case 4 -> "0;35";
-            case 5 -> "0;36";
-            case 6 -> "0;37";
-            default -> "0;37";
-        };
+        if (hue < 70.0) {
+            return "1;33";
+        }
+        if (hue < 160.0) {
+            return "1;32";
+        }
+        if (hue < 200.0) {
+            return "1;36";
+        }
+        if (hue < 270.0) {
+            return "1;34";
+        }
+        return "1;35";
     }
 
     public static int visibleEmbedColor(int rgb) {
@@ -251,10 +230,4 @@ public final class AnsiText {
         return -1;
     }
 
-    private static long distance(int first, int second) {
-        int red = ((first >> 16) & 255) - ((second >> 16) & 255);
-        int green = ((first >> 8) & 255) - ((second >> 8) & 255);
-        int blue = (first & 255) - (second & 255);
-        return 3L * red * red + 4L * green * green + 2L * blue * blue;
-    }
 }

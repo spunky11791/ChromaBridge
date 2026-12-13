@@ -5,6 +5,7 @@ import com.spunky.chromabridge.BridgeRuntime;
 import com.spunky.chromabridge.BridgeConfigStore;
 import java.io.IOException;
 import java.util.List;
+import java.util.UUID;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -12,10 +13,12 @@ import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.api.ModInitializer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
 
@@ -26,6 +29,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
     );
     private final BridgeRuntime runtime = new BridgeRuntime(configStore, this::onDiscordMessage, this::onConnectionChanged);
     private volatile MinecraftServer server;
+    private final java.util.concurrent.atomic.AtomicInteger unmatchedLogs = new java.util.concurrent.atomic.AtomicInteger();
 
     @Override
     public void onInitialize() {
@@ -58,6 +62,9 @@ public final class ChromaBridgeFabric implements ModInitializer {
             }
         });
         ServerMessageEvents.GAME_MESSAGE.register((gameServer, message, overlay) -> {
+            if (!overlay) {
+                relayServerAnnouncement(message);
+            }
             if (runtime.config().showAdvancements() && !overlay) {
                 var announcement = NativeChat.advancementAnnouncement(message);
                 if (announcement != null) {
@@ -74,9 +81,19 @@ public final class ChromaBridgeFabric implements ModInitializer {
         });
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, parameters) -> {
             if (runtime.config().enabled()) {
+                String rawText = message.signedContent();
+                boolean itemSharing = runtime.config().enableItemSharing();
+                List<com.spunky.chromabridge.ItemCard> cards = itemSharing
+                    ? NativeChat.cards(message.decoratedContent(), rawText, sender) : List.of();
+                boolean unmatched = itemSharing && cards.isEmpty() && NativeChat.hasLabel(message.decoratedContent(), rawText);
+                if (itemSharing && (runtime.config().debugItemCards() || (unmatched && unmatchedLogs.getAndIncrement() < 5))) {
+                    LOGGER.log(System.Logger.Level.INFO, "Item-card {0}: {1}, cards={2}",
+                        unmatched ? "unmatched label" : "debug",
+                        NativeChat.describe(message.decoratedContent(), rawText, sender),
+                        cards.stream().map(com.spunky.chromabridge.ItemCard::title).toList());
+                }
                 runtime.sendPlayerMessage(NativeChat.displayName(sender), sender.getGameProfile().getName(),
-                    sender.getUUID(), message.signedContent(),
-                    NativeChat.cards(message.decoratedContent(), message.signedContent(), sender));
+                    sender.getUUID(), rawText, cards);
             }
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
@@ -84,8 +101,13 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 .requires(source -> runtime.config().enableDiscordCommand())
                 .executes(context -> showDiscord(context.getSource()))));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+            dispatcher.register(Commands.literal("showitem")
+                .requires(source -> runtime.config().enableShowItemCommand())
+                .executes(context -> shareHeldItem(context.getSource()))));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(Commands.literal("chromabridge")
                 .executes(context -> showHelp(context.getSource()))
+                .then(Commands.literal("shareitem").executes(context -> shareHeldItem(context.getSource())))
                 .then(Commands.literal("status").executes(context -> {
                     return showStatus(context.getSource());
                 }))
@@ -93,12 +115,16 @@ public final class ChromaBridgeFabric implements ModInitializer {
                     .executes(context -> setEnabled(context.getSource(), true)))
                 .then(Commands.literal("off").requires(source -> source.hasPermission(2))
                     .executes(context -> setEnabled(context.getSource(), false)))
-                .then(Commands.literal("viewdetails")
-                    .requires(source -> source.hasPermission(2))
+                .then(Commands.literal("shareitems").requires(source -> source.hasPermission(2))
                     .then(Commands.literal("on").requires(source -> source.hasPermission(2))
-                        .executes(context -> setViewDetails(context.getSource(), true)))
+                        .executes(context -> setItemSharing(context.getSource(), true)))
                     .then(Commands.literal("off").requires(source -> source.hasPermission(2))
-                        .executes(context -> setViewDetails(context.getSource(), false))))
+                        .executes(context -> setItemSharing(context.getSource(), false))))
+                .then(Commands.literal("servermessages").requires(source -> source.hasPermission(2))
+                    .then(Commands.literal("on").requires(source -> source.hasPermission(2))
+                        .executes(context -> setServerMessages(context.getSource(), true)))
+                    .then(Commands.literal("off").requires(source -> source.hasPermission(2))
+                        .executes(context -> setServerMessages(context.getSource(), false))))
                 .then(Commands.literal("mdchatname").requires(source -> source.hasPermission(2))
                     .then(Commands.literal("on").requires(source -> source.hasPermission(2))
                         .executes(context -> setAngleNames(context.getSource(), true)))
@@ -108,12 +134,25 @@ public final class ChromaBridgeFabric implements ModInitializer {
                     .executes(context -> dumpHeldItem(context.getSource())))
                 .then(Commands.literal("reload").requires(source -> source.hasPermission(2))
                     .executes(context -> reload(context.getSource())))));
-        LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 1.21.1");
+        LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 1.20.1");
+    }
+
+    private void relayServerAnnouncement(Component message) {
+        if (!runtime.config().enabled() || !runtime.config().showServerMessages()
+            || !(message.getContents() instanceof TranslatableContents contents)
+            || !"chat.type.announcement".equals(contents.getKey())) {
+            return;
+        }
+        Object[] arguments = contents.getArgs();
+        if (arguments.length == 2 && arguments[0] instanceof Component source
+            && "Server".equals(source.getString()) && arguments[1] instanceof Component text) {
+            runtime.sendPlayerMessage("Server", "Server", new UUID(0L, 0L), text.getString(), List.of());
+        }
     }
 
     private int showHelp(CommandSourceStack source) {
         String help = source.hasPermission(2)
-            ? "Commands: /chromabridge status, /discord. Admin: on, off, viewdetails, mdchatname, itemdump, reload."
+            ? "Commands: /chromabridge status, /discord. Admin: on, off, shareitems on|off, mdchatname, itemdump, reload."
             : "Commands: /chromabridge status, /discord.";
         source.sendSuccess(() -> bridgeMessage(help), false);
         return 1;
@@ -122,16 +161,55 @@ public final class ChromaBridgeFabric implements ModInitializer {
     private int showStatus(CommandSourceStack source) {
         BridgeConfig config = runtime.config();
         BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
-        source.sendSuccess(() -> bridgeMessage("Relay: "
-            + (status.relayEnabled() ? "Enabled" : "Disabled") + " | Connection: "
-            + (status.connected() ? "Connected" : "Disconnected") + " | Discord: "
-            + (status.guildName() == null ? "Unavailable" : status.guildName() + " (#" + status.channelName() + ")")
-            + " | Gateway: " + (status.gatewayPing() < 0 ? "Unavailable" : status.gatewayPing() + "ms")
-            + " | Online [" + status.onlinePlayers() + "/" + status.maxPlayers() + "]"
-            + " | Item Card Mode: " + (config.useViewDetailsButton() ? "Details button" : "Inline")
-            + " | MD Chat Names: " + (config.useAngleBracketChatNames() ? "ON" : "OFF")
-            + " | Pinned Status: " + (config.enablePinnedStatus() ? "ON" : "OFF")), false);
+        source.sendSuccess(() -> statusMessage(config, status), false);
         return 1;
+    }
+
+    static MutableComponent statusMessage(BridgeConfig config, BridgeRuntime.StatusSnapshot status) {
+        MutableComponent message = Component.literal("[ChromaBridge] ").withStyle(ChatFormatting.AQUA);
+        appendStatusLine(message, "Relay: ", status.relayEnabled() ? "Enabled" : "Disabled",
+            status.relayEnabled() ? ChatFormatting.GREEN : ChatFormatting.RED);
+        appendStatusLine(message, "Connection: ", status.connected() ? "Connected" : "Disconnected",
+            status.connected() ? ChatFormatting.GREEN : ChatFormatting.RED);
+        appendStatusLine(message, "Discord: ",
+            status.guildName() == null || status.guildName().isBlank() ? "Unavailable" : status.guildName(),
+            ChatFormatting.WHITE);
+        if (status.guildName() != null && !status.guildName().isBlank()) {
+            message.append(Component.literal(" (#" + availableName(status.channelName()) + ")")
+                .withStyle(ChatFormatting.AQUA));
+        }
+        appendStatusLine(message, "Gateway Latency: ", latencyText(status.gatewayPing()), latencyColor(status.gatewayPing()));
+        appendStatusLine(message, "Online [", status.onlinePlayers() + "/" + status.maxPlayers() + "]",
+            ChatFormatting.WHITE);
+        appendToggleLine(message, "Item Sharing: ", config.enableItemSharing());
+        appendToggleLine(message, "MD Chat Names: ", config.useAngleBracketChatNames());
+        appendToggleLine(message, "Pinned Status: ", config.enablePinnedStatus());
+        return message;
+    }
+
+    private static void appendStatusLine(MutableComponent message, String label, String value, ChatFormatting color) {
+        message.append(Component.literal("\n" + label).withStyle(ChatFormatting.WHITE));
+        message.append(Component.literal(value).withStyle(color));
+    }
+
+    private static void appendToggleLine(MutableComponent message, String label, boolean enabled) {
+        appendStatusLine(message, label, enabled ? "ON" : "OFF",
+            enabled ? ChatFormatting.GREEN : ChatFormatting.RED);
+    }
+
+    private static String latencyText(long gatewayPing) {
+        return gatewayPing < 0 ? "Unavailable" : gatewayPing + "ms";
+    }
+
+    static ChatFormatting latencyColor(long gatewayPing) {
+        if (gatewayPing < 0 || gatewayPing > 250) {
+            return ChatFormatting.RED;
+        }
+        return gatewayPing < 100 ? ChatFormatting.GREEN : ChatFormatting.YELLOW;
+    }
+
+    private static String availableName(String value) {
+        return value == null || value.isBlank() ? "Unavailable" : value;
     }
 
     private int showDiscord(CommandSourceStack source) {
@@ -261,10 +339,20 @@ public final class ChromaBridgeFabric implements ModInitializer {
         }
     }
 
-    private int setViewDetails(CommandSourceStack source, boolean enabled) {
+    private int setItemSharing(CommandSourceStack source, boolean enabled) {
         try {
-            runtime.setViewDetailsButton(enabled);
-            source.sendSuccess(() -> bridgeMessage("View Details " + (enabled ? "enabled" : "disabled") + "."), false);
+            runtime.setItemSharing(enabled);
+            source.sendSuccess(() -> bridgeMessage("Item sharing " + (enabled ? "enabled." : "disabled.")), false);
+            return 1;
+        } catch (IOException exception) {
+            return reportConfigFailure(source, exception);
+        }
+    }
+
+    private int setServerMessages(CommandSourceStack source, boolean enabled) {
+        try {
+            runtime.setShowServerMessages(enabled);
+            source.sendSuccess(() -> bridgeMessage("Server messages " + (enabled ? "enabled." : "disabled.")), false);
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -285,6 +373,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
     private int reload(CommandSourceStack source) {
         try {
             BridgeConfig config = runtime.reload();
+            updatePlayerStatus();
             source.sendSuccess(() -> bridgeMessage("Configuration reloaded; relay "
                 + (config.enabled() ? "enabled." : "disabled.")), false);
             return 1;
@@ -304,6 +393,49 @@ public final class ChromaBridgeFabric implements ModInitializer {
             for (String line : NativeChat.dump(held, player)) {
                 source.sendSuccess(() -> Component.literal(line), false);
                 LOGGER.log(System.Logger.Level.INFO, "itemdump: {0}", line);
+            }
+            return 1;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
+            source.sendFailure(Component.literal("Only players can use this command."));
+            return 0;
+        }
+    }
+
+    private int shareHeldItem(CommandSourceStack source) {
+        if (!runtime.config().enableItemSharing()) {
+            source.sendFailure(Component.literal("Discord item sharing is currently disabled."));
+            return 0;
+        }
+        try {
+            ServerPlayer player = source.getPlayerOrException();
+            var stack = player.getMainHandItem();
+            if (stack.isEmpty()) {
+                stack = player.getOffhandItem();
+            }
+            if (stack.isEmpty()) {
+                source.sendFailure(Component.literal("Hold an item in your hand first."));
+                return 0;
+            }
+            final net.minecraft.world.item.ItemStack sharedStack = stack;
+            var card = NativeChat.card(stack, player);
+            if (card == null) {
+                source.sendFailure(Component.literal("Could not read the held item."));
+                return 0;
+            }
+            if (runtime.config().hasDiscordCredentials() && runtime.config().enabled() && !runtime.sendPlayerMessage(NativeChat.displayName(player), player.getGameProfile().getName(),
+                player.getUUID(), "[" + card.title() + "]", java.util.List.of(card))) {
+                source.sendFailure(Component.literal("Could not send the item to Discord."));
+                return 0;
+            }
+            MutableComponent itemName = sharedStack.getHoverName().copy().withStyle(style -> style
+                .withColor(net.minecraft.network.chat.TextColor.fromRgb(card.rarityRgb())).withHoverEvent(
+                new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_ITEM,
+                    new net.minecraft.network.chat.HoverEvent.ItemStackInfo(sharedStack))));
+            MutableComponent broadcast = Component.literal("<" + player.getGameProfile().getName() + "> [")
+                .append(itemName).append("]");
+            MinecraftServer current = player.getServer();
+            if (current != null) {
+                current.getPlayerList().broadcastSystemMessage(broadcast, false);
             }
             return 1;
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {

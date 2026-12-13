@@ -1,58 +1,51 @@
 # ChromaBridge
 
-ChromaBridge connects a modded Minecraft server to one Discord text channel. It observes server chat and selected game events, then sends them to Discord through a bot. Discord messages are rendered in-game with a blue `[Discord]` tag. The relay is server-side; players do not need to install the mod on their client.
+Welcome to an easier way to keep your Minecraft server and Discord together. Players see live chat move both ways between the game and Discord, a pinned list of who's online that updates automatically, and rich item cards in Discord when someone shares an item. ChromaBridge runs on the server, so everyone can join with a completely vanilla client.
 
-## Supported servers
+## Supported versions
 
 | Loader | Minecraft |
 | --- | --- |
 | Forge | 1.18.2 |
 | Forge | 1.20.1 |
-| NeoForge | 1.21.1 |
 | Fabric | 1.20.1 |
+| NeoForge | 1.21.1 |
 | Fabric | 1.21.1 |
 
-## Discord setup
+ChromaBridge works completely with vanilla clients on every supported version: Minecraft 1.18.2 and 1.20.1 on Forge, Minecraft 1.20.1 and 1.21.1 on Fabric, and Minecraft 1.21.1 on NeoForge. Players need zero client mods.
 
-1. Create a Discord application and bot, then invite it to the server with permission to view the channel, send messages, embed links, use application commands, and manage messages if pinned status is enabled.
-2. Enable the Message Content and Server Members privileged intents in the Discord Developer Portal.
-3. Start the Minecraft server once to create `config/chromabridge.toml`, stop it, and enter the bot token and channel ID. Keep the token private.
-4. Start the server again. The relay connects when credentials are valid. A webhook URL is optional; it lets player messages use the player's name and avatar.
+## Get started
 
-The bot token and channel ID are required. `default_language` is used when the server cannot read a player's negotiated locale. Supported locale files are bundled for `en_us`, `es_es`, `es_mx`, `pt_br`, `fr_fr`, `de_de`, `it_it`, `ru_ru`, `uk_ua`, `pl_pl`, `tr_tr`, `ja_jp`, `ko_kr`, `zh_cn`, `zh_tw`, `nl_nl`, and `sv_se`.
-
-`announce_connection_status` defaults to `true`. Discord relay disconnect/reconnect transitions are logged to the server console and sent in-game only to online operators (permission level 2); regular players do not receive them. `footer_note` is optional text appended to outbound Discord chat, event, status, item-card, and item-details messages. It is bounded to Discord's message/embed limits. Pinned player status is controlled by `enable_pinned_status` and is enabled by default; it requires the bot's Manage Messages permission.
-
-`invite_url` configures the public `/discord` command. `/discord` is enabled by default; set `enable_discord_command = false` to disable it if another mod or plugin owns that command name.
-
-Bot-authored item-card and status embed authors use the player's plain profile username. `use_angle_bracket_chat_names` controls relayed player chat: when enabled, the full display name (including Unicode rank icons) is rendered as `<FullDisplayName> message`; operators can toggle it with `/chromabridge mdchatname on|off`.
+1. Put the matching ChromaBridge jar in your server's `mods/` folder. On Fabric, add Fabric API too.
+2. Create and invite a Discord bot. Give it access to the channel and turn on Message Content and Server Members in the bot settings. For the pinned player list, also allow it to manage messages.
+3. In Discord, turn on Developer Mode in Advanced settings, then right-click your text channel and choose Copy Channel ID. Start the server once to create `config/chromabridge.toml`, then paste in your bot token and channel ID. Keep the bot token private.
+4. Start the server again, or run `/chromabridge reload` to connect without restarting.
 
 ## Commands
 
-All players can use `/chromabridge status` and `/discord`. Operators with permission level 2 can also use `/chromabridge on`, `/chromabridge off`, `/chromabridge viewdetails on|off`, `/chromabridge mdchatname on|off`, `/chromabridge itemdump`, and `/chromabridge reload`. `itemdump` prints the held item's extracted details privately to the command sender and the server log.
+### Player commands
 
-The Discord-only `!list` command returns the current online player list to Discord; it is not broadcast in Minecraft.
+- `/showitem`: players share the item in their main hand as a hoverable link in Minecraft chat and a matching item card in Discord. Inventory chat-link hotkeys can share items the same way.
+- `/discord`: players see the configured invite link in Minecraft when `invite_url` is set and `enable_discord_command = true`. It does not post a message to Discord.
 
-## Item cards and safety
+### Operator & admin commands
 
-Item cards are extracted from nested chat components, hover text, and item hovers. When no item hover is present, bracket labels can match an exact item name or tooltip line in the sender's main hand, offhand, armor, inventory, Ender Chest, open container, or optional Curios slots on Forge 1.18.2. Attributes are formatted one modifier per line. Vault Hunters and Curios integration is isolated to Forge 1.18.2 and accessed optionally, so neither mod is required; Apotheosis checks are guarded by loader mod-presence APIs and use native item data. Ambiguous matches are not guessed.
+The commands below that require permission level 2 are for server operators and the server console. `/chromabridge`, `/chromabridge shareitem`, and `/chromabridge status` are also available to regular players.
 
-Inline cards use rarity-colored embeds titled `<Item Name> • <Rarity>` with Discord's 16-color ANSI tooltip inside the description. Compact cards use the same rarity-colored title and Blurple View Details button; detail text is held in a bounded, expiring cache and shown only in an ephemeral interaction response. Dark gray and dark blue tooltip text and embed accents are remapped to visible gray; dark red is shown as bright red. Other Minecraft formatting colors retain their existing mappings.
+- `/chromabridge`: shows command help in Minecraft; it does not send anything to Discord.
+- `/chromabridge shareitem`: shares the item in your main hand as a hoverable link in Minecraft chat and a matching item card in Discord.
+- `/chromabridge status`: shows the relay connection and online-player status in Minecraft; it does not send a Discord message.
+- `/chromabridge on` (permission level 2): turns ChromaBridge messages between Minecraft and Discord on and confirms the change in Minecraft.
+- `/chromabridge off` (permission level 2): pauses ChromaBridge messages between Minecraft and Discord and confirms the change in Minecraft.
+- `/chromabridge shareitems on` or `/chromabridge shareitems off` (permission level 2): enables or disables item cards sent to Discord through item links, and confirms the change in Minecraft. Regular chat relay remains on.
+- `/chromabridge viewdetails on` or `/chromabridge viewdetails off` (permission level 2): chooses whether Discord item cards use a private details button or show full details in the message, and confirms the choice in Minecraft.
+- `/chromabridge mdchatname on` or `/chromabridge mdchatname off` (permission level 2): changes how Minecraft player names are shown in relayed Discord chat, and confirms the choice in Minecraft.
+- `/chromabridge itemdump` (permission level 2): prints details about the item in your main hand privately in Minecraft and in the server log; it does not send an item card to Discord.
+- `/chromabridge reload` (permission level 2): reloads `config/chromabridge.toml`, reconnects to Discord if connection settings changed, and immediately refreshes the pinned online-player list in Discord when pinned status is enabled. The result is confirmed in Minecraft.
 
-The relay disables mass mentions and role mentions, and only resolves individual user mentions when enabled. Outbound sends are sequential, bounded, and rate-limit aware. A disconnect clears queued messages rather than flooding Discord with stale chat after recovery.
+---
 
-## Build and verification
+## Tested & Verified
 
-Run the shared tests and all five target builds in order:
-
-```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew --max-workers=1 build
-```
-
-Run the complete headless GameTest matrix after building:
-
-```sh
-JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew --max-workers=1 verifyGameTests
-```
-
-The root build runs Common's unit tests, packages `common`, and invokes each loader's own Gradle wrapper sequentially. `verifyGameTests` then starts each of the five loader-specific headless GameTest servers in sequence and requires the smoke test to pass.
+- **Vanilla Minecraft:** Tested on all supported vanilla versions (`1.18.2`, `1.20.1`, and `1.21.1` across Forge, Fabric, and NeoForge).
+- **Modpacks:** Tested on **Vault Hunters Third Edition Remastered 4.0.3**, **ATM10 8.7**, and **BMC4**.

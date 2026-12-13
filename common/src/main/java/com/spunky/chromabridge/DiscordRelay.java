@@ -55,6 +55,7 @@ public final class DiscordRelay implements AutoCloseable {
 
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
     private static final int MAX_WEBHOOK_ATTEMPTS = 4;
+    private static final ItemDetailsCache ITEM_DETAILS = new ItemDetailsCache(100);
     private final String channelId;
     private final String webhookUrl;
     private final Consumer<InboundMessage> inbound;
@@ -71,9 +72,9 @@ public final class DiscordRelay implements AutoCloseable {
     });
     private final Map<String, PendingChatGroup> pendingChatGroups = new HashMap<>();
     private final Object groupingLock = new Object();
-    private final ItemDetailsCache itemDetails = new ItemDetailsCache(2048, Duration.ofMinutes(30).toMillis());
     private final ConnectionCircuitBreaker connection = new ConnectionCircuitBreaker();
     private final ChannelSendQueue sendQueue = new ChannelSendQueue("primary", connection, 128);
+    private final ChannelSendQueue statusQueue = new ChannelSendQueue("status", connection, 32);
     private final HttpClient httpClient = HttpClient.newBuilder()
         .connectTimeout(Duration.ofSeconds(8))
         .build();
@@ -143,7 +144,7 @@ public final class DiscordRelay implements AutoCloseable {
     }
 
     private boolean sendPlayerMessage(String playerName, String cardAuthor, CompletionStage<String> avatarUrl,
-                                     String content,
+                                      String content,
                                       List<ItemCard> cards, boolean detailsButton) {
         return sendPlayerMessage(playerName, cardAuthor, avatarUrl, content, cards, detailsButton, false);
     }
@@ -160,9 +161,12 @@ public final class DiscordRelay implements AutoCloseable {
         OutboundContent translated = translatePlayerOutbound(content);
         String safeContent = limit(translated.text(), 1900);
         List<ItemCard> safeCards = cards == null ? List.of() : List.copyOf(cards);
-        if (messageGroupWindowSeconds > 0) {
+        if (messageGroupWindowSeconds > 0 && safeCards.isEmpty()) {
             return enqueueGroupedChat(safeName, safeCardAuthor, avatarUrl, safeContent, safeCards, detailsButton,
                 angleBracketChatName, translated.allowedUserIds());
+        }
+        if (!safeCards.isEmpty()) {
+            flushGroupedChat(safeName.toLowerCase(Locale.ROOT));
         }
         return deliverPlayerMessage(safeName, safeCardAuthor, avatarUrl, safeContent, safeCards,
             detailsButton, angleBracketChatName, translated.allowedUserIds());
@@ -193,6 +197,9 @@ public final class DiscordRelay implements AutoCloseable {
         PendingChatGroup group;
         synchronized (groupingLock) {
             group = pendingChatGroups.remove(key);
+            if (group != null && group.flushTask != null) {
+                group.flushTask.cancel(false);
+            }
         }
         if (group != null) {
             deliverPlayerMessage(group.playerName, group.cardAuthor, group.avatarUrl,
@@ -219,7 +226,6 @@ public final class DiscordRelay implements AutoCloseable {
                                          boolean angleBracketChatName, List<String> allowedUserIds) {
         boolean cardMessages = detailsButton && !safeCards.isEmpty();
         boolean inlineCards = !detailsButton && !safeCards.isEmpty();
-        // A card embed already shows the player and item, so a bare "[Item]" line would only duplicate it.
         boolean sendText = !((cardMessages || inlineCards) && onlyItemLabels(safeContent));
         String outgoing = appendFooter(safeContent, footerNote, 1900);
         return sendQueue.submit(() -> {
@@ -301,7 +307,6 @@ public final class DiscordRelay implements AutoCloseable {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (java.util.concurrent.ExecutionException | TimeoutException ignored) {
-            // The card is still sent, just without the head icon.
         }
         for (ItemCard card : cards) {
             try {
@@ -343,7 +348,7 @@ public final class DiscordRelay implements AutoCloseable {
     }
 
     private void sendCard(TextChannel channel, String author, String avatarUrl, ItemCard card) {
-        String key = itemDetails.store(card);
+        String key = ITEM_DETAILS.store(card);
         channel.sendMessageEmbeds(buildItemEmbed(author, avatarUrl, card, footerNote))
             .setComponents(ActionRow.of(detailsButton(key)))
             .setAllowedMentions(List.of())
@@ -357,7 +362,6 @@ public final class DiscordRelay implements AutoCloseable {
         } catch (InterruptedException exception) {
             Thread.currentThread().interrupt();
         } catch (java.util.concurrent.ExecutionException | TimeoutException ignored) {
-            // The card is still sent without a player head icon.
         }
         TextChannel channel = requireChannel();
         for (ItemCard card : cards) {
@@ -424,7 +428,7 @@ public final class DiscordRelay implements AutoCloseable {
     }
 
     public long droppedMessages() {
-        return sendQueue.droppedCount();
+        return sendQueue.droppedCount() + statusQueue.droppedCount();
     }
 
     public void updatePlayerStatus(List<String> playerNames, int maxPlayers) {
@@ -433,7 +437,7 @@ public final class DiscordRelay implements AutoCloseable {
         latestMaxPlayers = statusMaximum(maxPlayers, latestPlayers.size());
         updatePresence(true);
         if (enablePinnedStatus && !closed.get() && connection.canRelay()) {
-            sendQueue.submit(() -> updateStatusNow(latestPlayers, latestMaxPlayers, true));
+            statusQueue.submit(() -> updateStatusNow(latestPlayers, latestMaxPlayers, true));
         }
     }
 
@@ -541,7 +545,6 @@ public final class DiscordRelay implements AutoCloseable {
         return selected;
     }
 
-    /** The cached pin if it is still a bot-owned status pin, otherwise the first bot-owned status pin. */
     static net.dv8tion.jda.api.entities.Message selectStatusPin(
         List<net.dv8tion.jda.api.entities.Message> pins, long selfUserId, String cachedId
     ) {
@@ -561,7 +564,6 @@ public final class DiscordRelay implements AutoCloseable {
             .findFirst().orElse(null);
     }
 
-    /** Extra bot-owned status pins to unpin; pins authored by anyone else are never touched. */
     static List<net.dv8tion.jda.api.entities.Message> duplicateStatusPins(
         List<net.dv8tion.jda.api.entities.Message> pins, long selfUserId, long keepId
     ) {
@@ -572,14 +574,14 @@ public final class DiscordRelay implements AutoCloseable {
             .toList();
     }
 
-    /** Bot-owned embeds with pre-modern status titles are retired before a fresh status pin is selected. */
     static List<net.dv8tion.jda.api.entities.Message> legacyBotPins(
         List<net.dv8tion.jda.api.entities.Message> pins, long selfUserId
     ) {
         return pins.stream()
             .filter(message -> message.getAuthor().getIdLong() == selfUserId)
+            .filter(DiscordRelay::isStatusMessage)
             .filter(message -> message.getEmbeds().stream()
-                .anyMatch(embed -> !isStatusTitle(embed.getTitle())))
+                .noneMatch(embed -> isStatusTitle(embed.getTitle())))
             .toList();
     }
 
@@ -673,7 +675,6 @@ public final class DiscordRelay implements AutoCloseable {
             } catch (InterruptedException exception) {
                 Thread.currentThread().interrupt();
             } catch (java.util.concurrent.ExecutionException | TimeoutException ignored) {
-                // Continue with the event text when the profile service is unavailable.
             }
             net.dv8tion.jda.api.entities.MessageEmbed embed = buildPlayerEventEmbed(
                 safeName, event, avatar, safeDescription, color, footerNote);
@@ -857,6 +858,7 @@ public final class DiscordRelay implements AutoCloseable {
 
     private void markConnected() {
         sendQueue.discardPending();
+        statusQueue.discardPending();
         updatePresence(true);
         if (connection.markConnected()) {
             connectionChanged.accept(true);
@@ -865,6 +867,7 @@ public final class DiscordRelay implements AutoCloseable {
 
     private void markDisconnected() {
         sendQueue.discardPending();
+        statusQueue.discardPending();
         updatePresence(false);
         if (connection.markDisconnected()) {
             connectionChanged.accept(false);
@@ -968,6 +971,7 @@ public final class DiscordRelay implements AutoCloseable {
         if (closed.compareAndSet(false, true)) {
             groupingExecutor.shutdownNow();
             sendQueue.close();
+            statusQueue.close();
             JDA current = jda;
             jda = null;
             if (current != null) {
@@ -1030,9 +1034,9 @@ public final class DiscordRelay implements AutoCloseable {
             if (!id.startsWith(prefix)) {
                 return;
             }
-            ItemCard card = itemDetails.get(id.substring(prefix.length())).orElse(null);
+            ItemCard card = ITEM_DETAILS.get(id.substring(prefix.length())).orElse(null);
             if (card == null) {
-                event.reply("These item details have expired. Ask the player to share the item again.")
+                event.reply("These item details are no longer available. Ask the player to share the item again.")
                     .setEphemeral(true).queue();
                 return;
             }

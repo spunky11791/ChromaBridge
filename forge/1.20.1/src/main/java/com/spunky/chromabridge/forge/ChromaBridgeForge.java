@@ -1,33 +1,45 @@
 package com.spunky.chromabridge.forge;
 
 import java.io.IOException;
+import java.util.HashMap;
 import java.util.List;
+import java.util.Map;
+import java.util.UUID;
 
 import com.spunky.chromabridge.BridgeConfig;
 import com.spunky.chromabridge.BridgeConfigStore;
 import com.spunky.chromabridge.BridgeRuntime;
+import com.spunky.chromabridge.ItemCard;
 
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
+import net.minecraft.commands.arguments.MessageArgument;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.item.ItemStack;
 import net.minecraftforge.common.MinecraftForge;
+import net.minecraftforge.event.CommandEvent;
 import net.minecraftforge.event.RegisterCommandsEvent;
 import net.minecraftforge.event.ServerChatEvent;
+import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 @Mod("chromabridge")
 public final class ChromaBridgeForge {
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
+    private static final long ITEM_CARD_DEDUPE_NANOS = 2_000_000_000L;
+    private static final Map<String, Long> RECENT_ITEM_CARDS = new HashMap<>();
     private final BridgeConfigStore configStore = new BridgeConfigStore(
         FMLPaths.CONFIGDIR.get().resolve("chromabridge.toml")
     );
     private final BridgeRuntime runtime = new BridgeRuntime(configStore, this::onDiscordMessage, this::onConnectionChanged);
     private volatile MinecraftServer server;
     private final java.util.concurrent.atomic.AtomicInteger unmatchedLogs = new java.util.concurrent.atomic.AtomicInteger();
+    private static volatile ChromaBridgeForge instance;
 
     public ChromaBridgeForge() {
         try {
@@ -37,6 +49,7 @@ public final class ChromaBridgeForge {
         }
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
         MinecraftForge.EVENT_BUS.addListener(this::onServerChat);
+        MinecraftForge.EVENT_BUS.addListener(this::onCommand);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStarted);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStopped);
@@ -45,6 +58,7 @@ public final class ChromaBridgeForge {
         MinecraftForge.EVENT_BUS.addListener(this::onLivingDeath);
         MinecraftForge.EVENT_BUS.addListener(this::onAdvancement);
         LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Forge 1.20.1 (native item-card extraction)");
+        instance = this;
     }
 
     private void onServerStarted(net.minecraftforge.event.server.ServerStartedEvent event) {
@@ -135,16 +149,42 @@ public final class ChromaBridgeForge {
         if (runtime.config().enabled()) {
             ServerPlayer player = event.getPlayer();
             String content = event.getMessage().getString();
-            List<com.spunky.chromabridge.ItemCard> cards = NativeChat.cards(event.getMessage(), content, player);
-            boolean unmatched = cards.isEmpty() && NativeChat.hasLabel(event.getMessage(), content);
-            if (runtime.config().debugItemCards() || (unmatched && unmatchedLogs.getAndIncrement() < 5)) {
+            boolean itemSharing = runtime.config().enableItemSharing();
+            List<com.spunky.chromabridge.ItemCard> cards = itemSharing
+                ? NativeChat.cards(event.getMessage(), content, player) : List.of();
+            boolean unmatched = itemSharing && cards.isEmpty() && NativeChat.hasLabel(event.getMessage(), content);
+            if (itemSharing && (runtime.config().debugItemCards() || (unmatched && unmatchedLogs.getAndIncrement() < 5))) {
                 LOGGER.log(System.Logger.Level.INFO, "Item-card {0}: {1}, cards={2}",
                     unmatched ? "unmatched label" : "debug",
                     NativeChat.describe(event.getMessage(), content, player),
                     cards.stream().map(com.spunky.chromabridge.ItemCard::title).toList());
             }
-            runtime.sendPlayerMessage(NativeChat.displayName(player), player.getGameProfile().getName(),
-                player.getUUID(), content, cards);
+            List<com.spunky.chromabridge.ItemCard> cardsToSend = cards.stream()
+                .filter(card -> !wasRecentlyPublished(player.getUUID(), card)).toList();
+            if (runtime.sendPlayerMessage(NativeChat.displayName(player), player.getGameProfile().getName(),
+                player.getUUID(), content, cardsToSend)) {
+                cardsToSend.forEach(card -> rememberPublishedCard(player.getUUID(), card));
+            }
+        }
+    }
+
+    private void onCommand(CommandEvent event) {
+        if (event.isCanceled() || !runtime.config().enabled() || !runtime.config().showServerMessages()) {
+            return;
+        }
+        var parsed = event.getParseResults();
+        if (!parsed.getExceptions().isEmpty() || parsed.getContext().getNodes().isEmpty()
+            || !"say".equals(parsed.getContext().getNodes().get(0).getNode().getName())
+            || !"Server".equals(parsed.getContext().getSource().getDisplayName().getString())) {
+            return;
+        }
+        String input = parsed.getReader().getString();
+        if (input.startsWith("/")) {
+            input = input.substring(1);
+        }
+        if (input.startsWith("say ")) {
+            String message = parsed.getContext().build(input).getArgument("message", MessageArgument.Message.class).getText();
+            runtime.sendPlayerMessage("Server", "Server", new UUID(0L, 0L), message, List.of());
         }
     }
 
@@ -202,8 +242,12 @@ public final class ChromaBridgeForge {
         event.getDispatcher().register(Commands.literal("discord")
             .requires(source -> runtime.config().enableDiscordCommand())
             .executes(context -> showDiscord(context.getSource())));
+        event.getDispatcher().register(Commands.literal("showitem")
+            .requires(source -> runtime.config().enableShowItemCommand())
+            .executes(context -> shareHeldItem(context.getSource())));
         event.getDispatcher().register(Commands.literal("chromabridge")
             .executes(context -> showHelp(context.getSource()))
+            .then(Commands.literal("shareitem").executes(context -> shareHeldItem(context.getSource())))
             .then(Commands.literal("status").executes(context -> {
                 return showStatus(context.getSource());
             }))
@@ -211,12 +255,16 @@ public final class ChromaBridgeForge {
                 .executes(context -> setEnabled(context.getSource(), true)))
             .then(Commands.literal("off").requires(source -> source.hasPermission(2))
                 .executes(context -> setEnabled(context.getSource(), false)))
-            .then(Commands.literal("viewdetails")
-                .requires(source -> source.hasPermission(2))
+            .then(Commands.literal("shareitems").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("on").requires(source -> source.hasPermission(2))
-                    .executes(context -> setViewDetails(context.getSource(), true)))
+                    .executes(context -> setItemSharing(context.getSource(), true)))
                 .then(Commands.literal("off").requires(source -> source.hasPermission(2))
-                    .executes(context -> setViewDetails(context.getSource(), false))))
+                    .executes(context -> setItemSharing(context.getSource(), false))))
+            .then(Commands.literal("servermessages").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("on").requires(source -> source.hasPermission(2))
+                    .executes(context -> setServerMessages(context.getSource(), true)))
+                .then(Commands.literal("off").requires(source -> source.hasPermission(2))
+                    .executes(context -> setServerMessages(context.getSource(), false))))
             .then(Commands.literal("mdchatname").requires(source -> source.hasPermission(2))
                 .then(Commands.literal("on").requires(source -> source.hasPermission(2))
                     .executes(context -> setAngleNames(context.getSource(), true)))
@@ -230,7 +278,7 @@ public final class ChromaBridgeForge {
 
     private int showHelp(CommandSourceStack source) {
         String help = source.hasPermission(2)
-            ? "Commands: /chromabridge status, /discord. Admin: on, off, viewdetails, mdchatname, itemdump, reload."
+            ? "Commands: /chromabridge status, /discord. Admin: on, off, shareitems on|off, mdchatname, itemdump, reload."
             : "Commands: /chromabridge status, /discord.";
         source.sendSuccess(() -> bridgeMessage(help), false);
         return 1;
@@ -239,16 +287,55 @@ public final class ChromaBridgeForge {
     private int showStatus(CommandSourceStack source) {
         BridgeConfig config = runtime.config();
         BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
-        source.sendSuccess(() -> bridgeMessage("Relay: "
-            + (status.relayEnabled() ? "Enabled" : "Disabled") + " | Connection: "
-            + (status.connected() ? "Connected" : "Disconnected") + " | Discord: "
-            + (status.guildName() == null ? "Unavailable" : status.guildName() + " (#" + status.channelName() + ")")
-            + " | Gateway: " + (status.gatewayPing() < 0 ? "Unavailable" : status.gatewayPing() + "ms")
-            + " | Online [" + status.onlinePlayers() + "/" + status.maxPlayers() + "]"
-            + " | Item Card Mode: " + (config.useViewDetailsButton() ? "Details button" : "Inline")
-            + " | MD Chat Names: " + (config.useAngleBracketChatNames() ? "ON" : "OFF")
-            + " | Pinned Status: " + (config.enablePinnedStatus() ? "ON" : "OFF")), false);
+        source.sendSuccess(() -> statusMessage(config, status), false);
         return 1;
+    }
+
+    static MutableComponent statusMessage(BridgeConfig config, BridgeRuntime.StatusSnapshot status) {
+        MutableComponent message = Component.literal("[ChromaBridge] ").withStyle(ChatFormatting.AQUA);
+        appendStatusLine(message, "Relay: ", status.relayEnabled() ? "Enabled" : "Disabled",
+            status.relayEnabled() ? ChatFormatting.GREEN : ChatFormatting.RED);
+        appendStatusLine(message, "Connection: ", status.connected() ? "Connected" : "Disconnected",
+            status.connected() ? ChatFormatting.GREEN : ChatFormatting.RED);
+        appendStatusLine(message, "Discord: ",
+            status.guildName() == null || status.guildName().isBlank() ? "Unavailable" : status.guildName(),
+            ChatFormatting.WHITE);
+        if (status.guildName() != null && !status.guildName().isBlank()) {
+            message.append(Component.literal(" (#" + availableName(status.channelName()) + ")")
+                .withStyle(ChatFormatting.AQUA));
+        }
+        appendStatusLine(message, "Gateway Latency: ", latencyText(status.gatewayPing()), latencyColor(status.gatewayPing()));
+        appendStatusLine(message, "Online [", status.onlinePlayers() + "/" + status.maxPlayers() + "]",
+            ChatFormatting.WHITE);
+        appendToggleLine(message, "Item Sharing: ", config.enableItemSharing());
+        appendToggleLine(message, "MD Chat Names: ", config.useAngleBracketChatNames());
+        appendToggleLine(message, "Pinned Status: ", config.enablePinnedStatus());
+        return message;
+    }
+
+    private static void appendStatusLine(MutableComponent message, String label, String value, ChatFormatting color) {
+        message.append(Component.literal("\n" + label).withStyle(ChatFormatting.WHITE));
+        message.append(Component.literal(value).withStyle(color));
+    }
+
+    private static void appendToggleLine(MutableComponent message, String label, boolean enabled) {
+        appendStatusLine(message, label, enabled ? "ON" : "OFF",
+            enabled ? ChatFormatting.GREEN : ChatFormatting.RED);
+    }
+
+    private static String latencyText(long gatewayPing) {
+        return gatewayPing < 0 ? "Unavailable" : gatewayPing + "ms";
+    }
+
+    static ChatFormatting latencyColor(long gatewayPing) {
+        if (gatewayPing < 0 || gatewayPing > 250) {
+            return ChatFormatting.RED;
+        }
+        return gatewayPing < 100 ? ChatFormatting.GREEN : ChatFormatting.YELLOW;
+    }
+
+    private static String availableName(String value) {
+        return value == null || value.isBlank() ? "Unavailable" : value;
     }
 
     private int showDiscord(CommandSourceStack source) {
@@ -282,16 +369,24 @@ public final class ChromaBridgeForge {
             source.sendSuccess(() -> bridgeMessage("Relay " + (enabled ? "enabled" : "disabled") + "."), false);
             return 1;
         } catch (IOException exception) {
-            LOGGER.log(System.Logger.Level.ERROR, "Could not persist ChromaBridge relay state", exception);
-            source.sendFailure(bridgeMessage("Could not save configuration."));
-            return 0;
+            return reportConfigFailure(source, exception);
         }
     }
 
-    private int setViewDetails(CommandSourceStack source, boolean enabled) {
+    private int setItemSharing(CommandSourceStack source, boolean enabled) {
         try {
-            runtime.setViewDetailsButton(enabled);
-            source.sendSuccess(() -> bridgeMessage("View Details " + (enabled ? "enabled" : "disabled") + "."), false);
+            runtime.setItemSharing(enabled);
+            source.sendSuccess(() -> bridgeMessage("Item sharing " + (enabled ? "enabled." : "disabled.")), false);
+            return 1;
+        } catch (IOException exception) {
+            return reportConfigFailure(source, exception);
+        }
+    }
+
+    private int setServerMessages(CommandSourceStack source, boolean enabled) {
+        try {
+            runtime.setShowServerMessages(enabled);
+            source.sendSuccess(() -> bridgeMessage("Server messages " + (enabled ? "enabled." : "disabled.")), false);
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -331,12 +426,132 @@ public final class ChromaBridgeForge {
     private int reload(CommandSourceStack source) {
         try {
             BridgeConfig config = runtime.reload();
+            updatePlayerStatus();
             source.sendSuccess(() -> bridgeMessage("Configuration reloaded; relay "
                 + (config.enabled() ? "enabled." : "disabled.")), false);
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
         }
+    }
+
+    private int shareHeldItem(CommandSourceStack source) {
+        if (!runtime.config().enableItemSharing()) {
+            source.sendFailure(Component.literal("Discord item sharing is currently disabled."));
+            return 0;
+        }
+        try {
+            ServerPlayer player = source.getPlayerOrException();
+            var stack = player.getMainHandItem();
+            if (stack.isEmpty()) {
+                stack = player.getOffhandItem();
+            }
+            if (stack.isEmpty()) {
+                source.sendFailure(Component.literal("Hold an item in your hand first."));
+                return 0;
+            }
+            final ItemStack sharedStack = stack;
+            ItemCard card = publishItem(player, stack);
+            if (card == null) {
+                source.sendFailure(Component.literal("Could not send the item to Discord."));
+                return 0;
+            }
+            MutableComponent itemName = sharedStack.getHoverName().copy().withStyle(style -> style
+                .withColor(net.minecraft.network.chat.TextColor.fromRgb(card.rarityRgb())).withHoverEvent(
+                new net.minecraft.network.chat.HoverEvent(net.minecraft.network.chat.HoverEvent.Action.SHOW_ITEM,
+                    new net.minecraft.network.chat.HoverEvent.ItemStackInfo(sharedStack))));
+            MutableComponent broadcast = Component.literal("<" + player.getGameProfile().getName() + "> [")
+                .append(itemName).append("]");
+            MinecraftServer current = player.getServer();
+            if (current != null && !broadcastQuarkShare(player, sharedStack)) {
+                current.getPlayerList().broadcastSystemMessage(broadcast, false);
+            }
+            return 1;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
+            source.sendFailure(Component.literal("Only players can use this command."));
+            return 0;
+        }
+    }
+
+    public static void relayQuarkItem(ServerPlayer player, ItemStack stack) {
+        ChromaBridgeForge bridge = instance;
+        if (bridge == null || !ModList.get().isLoaded("quark") || !bridge.runtime.config().enableItemSharing()) {
+            return;
+        }
+        try {
+            bridge.publishItem(player, stack);
+        } catch (RuntimeException | LinkageError exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not relay Quark's shared item", exception);
+        }
+    }
+
+    private ItemCard publishItem(ServerPlayer player, ItemStack stack) {
+        if (player == null || stack == null || stack.isEmpty() || !runtime.config().enableItemSharing()) {
+            return null;
+        }
+        ItemCard card = NativeChat.card(stack, player);
+        if (card == null) {
+            return null;
+        }
+        synchronized (RECENT_ITEM_CARDS) {
+            long now = System.nanoTime();
+            pruneRecentItemCards(now);
+            String key = itemCardKey(player.getUUID(), card);
+            if (RECENT_ITEM_CARDS.containsKey(key)) {
+                return card;
+            }
+            if (runtime.config().hasDiscordCredentials() && runtime.config().enabled() && !runtime.sendPlayerMessage(NativeChat.displayName(player),
+                player.getGameProfile().getName(), player.getUUID(), "[" + card.title() + "]", List.of(card))) {
+                return null;
+            }
+            RECENT_ITEM_CARDS.put(key, now);
+        }
+        return card;
+    }
+
+    private boolean broadcastQuarkShare(ServerPlayer player, ItemStack stack) {
+        if (!ModList.get().isLoaded("quark")) {
+            return false;
+        }
+        try {
+            Class<?> messageType = Class.forName("org.violetmoon.quark.base.network.message.ShareItemS2CMessage");
+            Object message = messageType.getConstructor(java.util.UUID.class, Component.class, ItemStack.class)
+                .newInstance(player.getUUID(), player.getDisplayName(), stack.copy());
+            Class<?> zetaType = Class.forName("org.violetmoon.quark.base.Quark");
+            Object zeta = zetaType.getField("ZETA").get(null);
+            Object network = zeta.getClass().getField("network").get(zeta);
+            Class<?> messageInterface = Class.forName("org.violetmoon.zeta.network.IZetaMessage");
+            network.getClass().getMethod("sendToAllPlayers", messageInterface, MinecraftServer.class)
+                .invoke(network, message, player.getServer());
+            return true;
+        } catch (ReflectiveOperationException | LinkageError exception) {
+            LOGGER.log(System.Logger.Level.WARNING, "Could not use Quark's item-share chat renderer", exception);
+            return false;
+        }
+    }
+
+    private static boolean wasRecentlyPublished(java.util.UUID playerId, ItemCard card) {
+        synchronized (RECENT_ITEM_CARDS) {
+            long now = System.nanoTime();
+            pruneRecentItemCards(now);
+            return RECENT_ITEM_CARDS.containsKey(itemCardKey(playerId, card));
+        }
+    }
+
+    private static void rememberPublishedCard(java.util.UUID playerId, ItemCard card) {
+        synchronized (RECENT_ITEM_CARDS) {
+            long now = System.nanoTime();
+            pruneRecentItemCards(now);
+            RECENT_ITEM_CARDS.put(itemCardKey(playerId, card), now);
+        }
+    }
+
+    private static void pruneRecentItemCards(long now) {
+        RECENT_ITEM_CARDS.entrySet().removeIf(entry -> now - entry.getValue() > ITEM_CARD_DEDUPE_NANOS);
+    }
+
+    private static String itemCardKey(java.util.UUID playerId, ItemCard card) {
+        return playerId + "|" + card.itemId() + "|" + card.title() + "|" + card.count() + "|" + card.details();
     }
 
     private int reportConfigFailure(CommandSourceStack source, IOException exception) {

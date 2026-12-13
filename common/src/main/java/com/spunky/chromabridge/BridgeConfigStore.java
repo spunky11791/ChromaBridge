@@ -22,9 +22,9 @@ import com.electronwill.nightconfig.toml.TomlWriter;
 public final class BridgeConfigStore {
     private static final List<String> SETTING_ORDER = List.of(
         "bot_token", "channel_id", "webhook_url",
-        "invite_url", "enable_discord_command", "use_view_details_button", "debug_item_cards",
+        "invite_url", "enable_discord_command", "enable_showitem_command", "debug_item_cards", "enable_item_sharing",
         "use_angle_bracket_chat_names", "message_group_window_seconds", "allow_user_mentions",
-        "show_join_leave_messages", "show_death_messages", "show_advancements",
+        "show_join_leave_messages", "show_death_messages", "show_advancements", "show_server_messages",
         "default_language", "enabled", "announce_connection_status", "enable_pinned_status", "footer_note"
     );
     private static final Map<String, String> SECTIONS = Map.ofEntries(
@@ -33,14 +33,16 @@ public final class BridgeConfigStore {
         Map.entry("webhook_url", "Discord Connection"),
         Map.entry("invite_url", "Commands & Item Cards"),
         Map.entry("enable_discord_command", "Commands & Item Cards"),
-        Map.entry("use_view_details_button", "Commands & Item Cards"),
+        Map.entry("enable_showitem_command", "Commands & Item Cards"),
         Map.entry("debug_item_cards", "Commands & Item Cards"),
+        Map.entry("enable_item_sharing", "Commands & Item Cards"),
         Map.entry("use_angle_bracket_chat_names", "Chat & Player Events"),
         Map.entry("message_group_window_seconds", "Chat & Player Events"),
         Map.entry("allow_user_mentions", "Chat & Player Events"),
         Map.entry("show_join_leave_messages", "Chat & Player Events"),
         Map.entry("show_death_messages", "Chat & Player Events"),
         Map.entry("show_advancements", "Chat & Player Events"),
+        Map.entry("show_server_messages", "Chat & Player Events"),
         Map.entry("default_language", "Server & Status"),
         Map.entry("enabled", "Server & Status"),
         Map.entry("announce_connection_status", "Server & Status"),
@@ -94,14 +96,19 @@ public final class BridgeConfigStore {
         }
     }
 
-    public synchronized BridgeConfig setViewDetailsButton(boolean enabled) throws IOException {
-        BridgeConfig updated = current.withViewDetailsButton(enabled);
-        return persistSetting("use_view_details_button", enabled, updated);
+    public synchronized BridgeConfig setItemSharing(boolean enabled) throws IOException {
+        BridgeConfig updated = current.withItemSharing(enabled);
+        return persistSetting("enable_item_sharing", enabled, updated);
     }
 
     public synchronized BridgeConfig setAngleBracketChatNames(boolean enabled) throws IOException {
         BridgeConfig updated = current.withAngleBracketChatNames(enabled);
         return persistSetting("use_angle_bracket_chat_names", enabled, updated);
+    }
+
+    public synchronized BridgeConfig setShowServerMessages(boolean enabled) throws IOException {
+        BridgeConfig updated = current.withShowServerMessages(enabled);
+        return persistSetting("show_server_messages", enabled, updated);
     }
 
     public synchronized BridgeConfig setDiscordCommandEnabled(boolean enabled) throws IOException {
@@ -228,10 +235,11 @@ public final class BridgeConfigStore {
             document.getOrElse("webhook_url", defaults.webhookUrl()),
             document.getOrElse("invite_url", defaults.inviteUrl()),
             document.getOrElse("enable_discord_command", defaults.enableDiscordCommand()),
+            document.getOrElse("enable_showitem_command",
+                document.getOrElse("enable_item_command", defaults.enableShowItemCommand())),
             document.getOrElse("default_language", defaults.defaultLanguage()),
             clamp(document.getIntOrElse("message_group_window_seconds", defaults.messageGroupWindowSeconds()), 0, 30),
             document.getOrElse("enabled", defaults.enabled()),
-            document.getOrElse("use_view_details_button", defaults.useViewDetailsButton()),
             document.getOrElse("allow_user_mentions", defaults.allowUserMentions()),
             document.getOrElse("announce_connection_status", defaults.announceConnectionStatus()),
             document.getOrElse("enable_pinned_status", defaults.enablePinnedStatus()),
@@ -239,33 +247,57 @@ public final class BridgeConfigStore {
             document.getOrElse("show_death_messages", defaults.showDeathMessages()),
             document.getOrElse("show_advancements", defaults.showAdvancements()),
             document.getOrElse("debug_item_cards", defaults.debugItemCards()),
+            document.getOrElse("enable_item_sharing", defaults.enableItemSharing()),
             document.getOrElse("footer_note", defaults.footerNote()),
-            document.getOrElse("use_angle_bracket_chat_names", defaults.useAngleBracketChatNames())
+            document.getOrElse("use_angle_bracket_chat_names", defaults.useAngleBracketChatNames()),
+            document.getOrElse("show_server_messages", defaults.showServerMessages())
         );
     }
 
     private static void writeDefaultsAndComments(CommentedConfig document, BridgeConfig config) {
         document.remove("enable_item_cards");
-        set(document, "bot_token", config.botToken(), "Discord bot token. Keep this secret; do not share the config file.");
-        set(document, "channel_id", config.channelId(), "Discord text channel ID for the relay. Enable Message Content and Server Members intents in the Developer Portal.");
-        set(document, "webhook_url", config.webhookUrl(), "Optional webhook URL used to preserve Minecraft player names and avatars.");
-        set(document, "invite_url", config.inviteUrl(), "Optional Discord invite URL. Create a non-expiring invite in Discord.");
+        document.remove("enable_item_command");
+        set(document, "bot_token", config.botToken(),
+            "Paste the bot token from the Discord Developer Portal so Minecraft can connect to Discord. Keep it private.");
+        set(document, "channel_id", config.channelId(),
+            "Paste the numeric Discord channel ID copied with Developer Mode. Minecraft chat and item cards go there, and messages from that channel appear in Minecraft.");
+        set(document, "webhook_url", config.webhookUrl(),
+            "Optional: lets Discord chat show each player's Minecraft name and avatar. It does not change Minecraft chat.");
+        set(document, "invite_url", config.inviteUrl(),
+            "Optional Discord invite link shown in Minecraft to players who run /discord when enable_discord_command is true.");
         set(document, "enable_discord_command", config.enableDiscordCommand(),
-            "Expose the standalone /discord invite command.");
-        set(document, "default_language", config.defaultLanguage(), "Fallback locale for console messages and unsupported client locales.");
-        set(document, "message_group_window_seconds", config.messageGroupWindowSeconds(), "Group consecutive messages from one player within this many seconds (0-30).");
-        set(document, "enabled", config.enabled(), "Enable or pause all ChromaBridge relay traffic.");
-        set(document, "use_view_details_button", config.useViewDetailsButton(), "Use compact embeds with an ephemeral details button instead of full inline cards.");
-        set(document, "allow_user_mentions", config.allowUserMentions(), "Resolve individual Discord user mentions; mass mentions remain disabled.");
-        set(document, "announce_connection_status", config.announceConnectionStatus(), "Notify online operators and console about Discord relay disconnect and recovery transitions.");
-        set(document, "enable_pinned_status", config.enablePinnedStatus(), "Maintain a rate-limited pinned online-player status message.");
-        set(document, "show_join_leave_messages", config.showJoinLeaveMessages(), "Relay player join and leave messages.");
-        set(document, "show_death_messages", config.showDeathMessages(), "Relay player death messages.");
-        set(document, "show_advancements", config.showAdvancements(), "Relay player advancement messages.");
-        set(document, "debug_item_cards", config.debugItemCards(), "Log concise item-card extraction diagnostics to the server log.");
-        set(document, "footer_note", config.footerNote(), "Optional footer text appended to Discord messages.");
+            "When true, players can run /discord in Minecraft to see invite_url. This command does not post to Discord.");
+        set(document, "enable_showitem_command", config.enableShowItemCommand(),
+            "When true, /showitem shares the item in your main hand as a hoverable Minecraft chat link and matching Discord item card.");
+        set(document, "default_language", config.defaultLanguage(),
+            "Fallback language for ChromaBridge messages shown in Minecraft and sent to Discord when a player's language is unavailable.");
+        set(document, "message_group_window_seconds", config.messageGroupWindowSeconds(),
+            "Choose 0 to 30 seconds for combining a player's lines in Discord; 0 sends every line right away. Minecraft chat is unchanged.");
+        set(document, "enabled", config.enabled(),
+            "Turn messages between Minecraft and Discord on or off. Minecraft chat itself keeps working either way.");
+        document.remove("use_view_details_button");
+        set(document, "allow_user_mentions", config.allowUserMentions(),
+            "Allow relayed Minecraft chat to mention individual users in Discord. Everyone and role mentions stay blocked; Minecraft chat is unchanged.");
+        set(document, "announce_connection_status", config.announceConnectionStatus(),
+            "Show Discord connection lost or restored notices in the server console and to online operators in Minecraft; no notice is posted to Discord.");
+        set(document, "enable_pinned_status", config.enablePinnedStatus(),
+            "Keep a pinned Discord list of online Minecraft players up to date. This does not add a message to Minecraft chat.");
+        set(document, "show_join_leave_messages", config.showJoinLeaveMessages(),
+            "Send Minecraft player join and leave notices to Discord; Minecraft's own join and leave messages are unchanged.");
+        set(document, "show_death_messages", config.showDeathMessages(),
+            "Send Minecraft player death notices to Discord; Minecraft's own death messages are unchanged.");
+        set(document, "show_advancements", config.showAdvancements(),
+            "Send Minecraft player advancement notices to Discord; Minecraft's own advancement messages are unchanged.");
+        set(document, "show_server_messages", config.showServerMessages(),
+            "When true, forwards /say ([Server]) announcements to Discord without changing Minecraft chat.");
+        set(document, "debug_item_cards", config.debugItemCards(),
+            "Log extra item-sharing details to the server console/log for troubleshooting. Leave false for normal play; Minecraft and Discord messages are unchanged.");
+        set(document, "enable_item_sharing", config.enableItemSharing(),
+            "Allow item sharing to Discord through /showitem and inventory chat-link hotkeys, including Quark or Apotheosis hotkeys; players see a hoverable link in Minecraft chat and a matching card in Discord.");
+        set(document, "footer_note", config.footerNote(),
+            "Optional note shown at the bottom of ChromaBridge messages in Discord. It does not appear in Minecraft chat.");
         set(document, "use_angle_bracket_chat_names", config.useAngleBracketChatNames(),
-            "Wrap relayed Minecraft player display names in <...> in Discord chat (e.g. <★ Omega Player of Doom> msg) instead of Player:");
+            "Format relayed Minecraft player names in Discord as <Player Name> message instead of Player: message; Minecraft chat is unchanged.");
     }
 
     private static void set(CommentedConfig document, String key, Object value, String comment) {

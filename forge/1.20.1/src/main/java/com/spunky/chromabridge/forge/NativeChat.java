@@ -22,6 +22,8 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /** Compiled (remapped) Minecraft access for chat item links; no reflection. */
 final class NativeChat {
+    record EquippedStack(ItemStack stack, String location) { }
+
     private static final int MAX_NODES = 4096;
     private static final int MAX_TOOLTIP_LINES = com.spunky.chromabridge.TooltipMerge.MAX_LINES;
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
@@ -84,8 +86,9 @@ final class NativeChat {
             pending.addAll(children(component));
         }
         List<String> names = new ArrayList<>();
-        for (ItemStack stack : inventory(player)) {
-            names.add(stack.getHoverName().getString());
+        for (EquippedStack equipped : candidateStacks(player)) {
+            names.add((equipped.location() == null ? "" : equipped.location() + "=")
+                + equipped.stack().getHoverName().getString());
         }
         return "component=" + (chat == null ? "null" : chat.getClass().getName()) + ", text=\""
             + (chat == null ? "" : chat.getString()) + "\", raw=\"" + rawText + "\", hovers=" + hovers
@@ -156,11 +159,12 @@ final class NativeChat {
 
     private static List<ItemLinkResolver.Candidate> candidates(Player player) {
         List<ItemLinkResolver.Candidate> candidates = new ArrayList<>();
-        for (ItemStack stack : inventory(player)) {
+        for (EquippedStack equipped : candidateStacks(player)) {
+            ItemStack stack = equipped.stack();
             List<String> tooltipLines = TooltipText.plain(tooltip(stack, player)).lines().toList();
             candidates.add(new ItemLinkResolver.Candidate(
                 List.of(stack.getHoverName().getString(), stack.getDisplayName().getString()), tooltipLines,
-                () -> card(stack, player)));
+                () -> card(stack, player, equipped.location())));
         }
         return candidates;
     }
@@ -183,7 +187,39 @@ final class NativeChat {
         return stacks;
     }
 
+    static List<EquippedStack> candidateStacks(Player player) {
+        List<EquippedStack> equipped = new ArrayList<>();
+        java.util.Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (ItemStack stack : inventory(player)) {
+            if (seen.add(stack)) {
+                equipped.add(new EquippedStack(stack, null));
+            }
+        }
+        if (player != null && net.minecraftforge.fml.ModList.get().isLoaded("curios")) {
+            appendAccessories(equipped, seen, player);
+        }
+        return List.copyOf(equipped);
+    }
+
+    private static void appendAccessories(List<EquippedStack> equipped, java.util.Set<ItemStack> seen, Player player) {
+        try {
+            for (EquippedStack accessory : CuriosLinks.equipped(player)) {
+                if (seen.add(accessory.stack())) {
+                    equipped.add(accessory);
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            if (WARNINGS.getAndIncrement() < 10) {
+                LOGGER.log(System.Logger.Level.WARNING, "Curios item-link lookup unavailable", failure);
+            }
+        }
+    }
+
     static ItemCard card(ItemStack stack, Player player) {
+        return card(stack, player, null);
+    }
+
+    private static ItemCard card(ItemStack stack, Player player, String location) {
         ItemInspector.Inspection inspection = ItemInspector.inspect(stack, player);
         String id = "unknown:item";
         try {
@@ -191,8 +227,12 @@ final class NativeChat {
         } catch (Throwable exception) {
             warn("id", stack, exception);
         }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>(inspection.lines());
+        if (location != null) {
+            lines.add(List.of(new TooltipText.Segment(location, 0xAAAAAA)));
+        }
         return new ItemCard(inspection.name().getString().strip(), id, stack.getCount(), inspection.rarityName(),
-            inspection.rgb(), List.of(), TooltipText.plain(inspection.lines()), TooltipText.ansi(inspection.lines()));
+            inspection.rgb(), List.of(), TooltipText.plain(lines), TooltipText.ansi(lines));
     }
 
     static void warn(String part, ItemStack stack, Throwable failure) {
@@ -213,7 +253,11 @@ final class NativeChat {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         try {
             for (Component line : stack.getTooltipLines(player, TooltipFlag.Default.NORMAL)) {
-                lines.addAll(segments(line));
+                try {
+                    lines.addAll(segments(line));
+                } catch (RuntimeException | LinkageError exception) {
+                    warn("tooltip line", stack, exception);
+                }
                 if (lines.size() >= MAX_TOOLTIP_LINES) {
                     return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
                 }
@@ -234,6 +278,76 @@ final class NativeChat {
         return lines;
     }
 
+    static List<List<TooltipText.Segment>> standardDataFallback(ItemStack stack) {
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        try {
+            lines.addAll(enchantments(stack));
+        } catch (RuntimeException | LinkageError exception) {
+            warn("enchantments", stack, exception);
+        }
+
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return lines;
+        }
+
+        try {
+            net.minecraft.nbt.CompoundTag display = tag.getCompound("display");
+            net.minecraft.nbt.ListTag lore = display.getList("Lore", net.minecraft.nbt.Tag.TAG_STRING);
+            for (int index = 0; index < lore.size(); index++) {
+                String json = lore.getString(index);
+                Component component = Component.Serializer.fromJson(json);
+                lines.addAll(segments(component == null ? Component.literal(json) : component));
+            }
+        } catch (RuntimeException | LinkageError exception) {
+            warn("lore", stack, exception);
+        }
+
+        try {
+            net.minecraft.nbt.ListTag modifiers = tag.getList("AttributeModifiers", net.minecraft.nbt.Tag.TAG_COMPOUND);
+            for (int index = 0; index < modifiers.size(); index++) {
+                net.minecraft.nbt.CompoundTag modifier = modifiers.getCompound(index);
+                String attribute = modifier.getString("AttributeName");
+                if (attribute.isBlank()) {
+                    attribute = modifier.getString("Attribute");
+                }
+                if (attribute.isBlank()) {
+                    continue;
+                }
+                String attributeLabel = attribute.substring(attribute.lastIndexOf('.') + 1)
+                    .replace('_', ' ');
+                StringBuilder label = new StringBuilder();
+                for (String word : attributeLabel.split("\\s+")) {
+                    if (!word.isEmpty()) {
+                        if (label.length() > 0) {
+                            label.append(' ');
+                        }
+                        label.append(Character.toUpperCase(word.charAt(0))).append(word.substring(1));
+                    }
+                }
+                int operation = modifier.getInt("Operation");
+                String operationName = switch (operation) {
+                    case 1 -> "multiply base";
+                    case 2 -> "multiply total";
+                    default -> "add value";
+                };
+                String slot = modifier.getString("Slot");
+                String amount = String.format(java.util.Locale.ROOT, "%.2f", modifier.getDouble("Amount"))
+                    .replaceAll("0+$", "").replaceAll("\\.$", "");
+                String suffix = slot.isBlank() ? operationName : operationName + ", " + slot;
+                lines.add(List.of(new TooltipText.Segment(label + ": ", 0xAAAAAA),
+                    new TooltipText.Segment(amount + " (" + suffix + ")", 0xFFFFFF)));
+            }
+        } catch (RuntimeException | LinkageError exception) {
+            warn("attributes", stack, exception);
+        }
+
+        if (tag.getBoolean("Unbreakable")) {
+            lines.add(List.of(new TooltipText.Segment("Unbreakable", 0x55FFFF)));
+        }
+        return lines;
+    }
+
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
         return tag == null ? List.of()
@@ -247,6 +361,9 @@ final class NativeChat {
         if (tag instanceof net.minecraft.nbt.CompoundTag compound) {
             java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
             for (String key : compound.getAllKeys().stream().limit(128).toList()) {
+                if (key.replaceAll("[^A-Za-z0-9]", "").equalsIgnoreCase("custommodeldata")) {
+                    continue;
+                }
                 values.put(key, dataValue(compound.get(key), depth + 1, budget));
             }
             return values;

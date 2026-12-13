@@ -21,8 +21,13 @@ final class ItemInspector {
     static Inspection inspect(ItemStack stack, Player player) {
         Component name = name(stack);
         List<List<TooltipText.Segment>> lines = NativeChat.tooltip(stack, player);
+        boolean incompleteTooltip = lines.size() <= 1
+            || (lines.size() <= 2 && stack.getTag() != null && stack.getTag().contains("CustomModelData"));
         if (lines.isEmpty()) {
             lines = NativeChat.segments(name);
+        }
+        if (incompleteTooltip) {
+            lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         }
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());

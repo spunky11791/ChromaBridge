@@ -1,0 +1,12 @@
+{
+  "required": false,
+  "minVersion": "0.8",
+  "package": "com.spunky.chromabridge.forge.mixin",
+  "compatibilityLevel": "JAVA_17",
+  "mixins": [
+    "QuarkShareItemMixin"
+  ],
+  "injectors": {
+    "defaultRequire": 0
+  }
+}

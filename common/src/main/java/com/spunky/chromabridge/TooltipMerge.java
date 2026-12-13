@@ -24,7 +24,8 @@ public final class TooltipMerge {
                 String plain = TooltipText.plain(List.of(line));
                 String key = plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
                 boolean blank = plain.isBlank();
-                if ((!blank && !seen.add(key)) || (blank && (result.isEmpty() || lastIsBlank(result)))) {
+                boolean breakdown = plain.stripLeading().startsWith("\u22ee");
+                if ((!blank && !breakdown && !seen.add(key)) || (blank && (result.isEmpty() || lastIsBlank(result)))) {
                     continue;
                 }
                 if (result.size() >= MAX_LINES || chars + plain.length() > MAX_CHARS) {

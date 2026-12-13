@@ -9,25 +9,78 @@ import java.util.Deque;
 import java.util.List;
 import java.util.Locale;
 import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.core.component.DataComponentType;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.Style;
 import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
+import net.minecraft.tags.EnchantmentTags;
 import net.minecraft.world.entity.player.Player;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
-import net.minecraft.world.item.Rarity;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.enchantment.Enchantment;
-import net.minecraft.world.item.enchantment.EnchantmentHelper;
 
 /** Compiled (remapped) Minecraft access for chat item links; no reflection. */
 final class NativeChat {
+    record EquippedStack(ItemStack stack, String location) { }
+
     private static final int MAX_NODES = 4096;
     private static final int MAX_TOOLTIP_LINES = com.spunky.chromabridge.TooltipMerge.MAX_LINES;
+    private static final int BASE_GREEN = 0x55FF55;
+    private static final int MERGED_GOLD = 0xFFFF55;
+    private static final int POSITIVE_BLUE = 0x5555FF;
+    private static final int ENCHANT_CYAN = 0x55FFFF;
+    private static final int NEGATIVE_RED = 0xFF5555;
+    private static final int HEADER_GRAY = 0xAAAAAA;
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
     private static final java.util.concurrent.atomic.AtomicInteger WARNINGS = new java.util.concurrent.atomic.AtomicInteger();
+    private static final List<String> VANILLA_ENCHANTMENT_ORDER = List.of(
+        "minecraft:sharpness",
+        "minecraft:smite",
+        "minecraft:bane_of_arthropods",
+        "minecraft:sweeping_edge",
+        "minecraft:fire_aspect",
+        "minecraft:knockback",
+        "minecraft:looting",
+        "minecraft:efficiency",
+        "minecraft:silk_touch",
+        "minecraft:fortune",
+        "minecraft:power",
+        "minecraft:punch",
+        "minecraft:flame",
+        "minecraft:infinity",
+        "minecraft:protection",
+        "minecraft:fire_protection",
+        "minecraft:feather_falling",
+        "minecraft:blast_protection",
+        "minecraft:projectile_protection",
+        "minecraft:respiration",
+        "minecraft:aqua_affinity",
+        "minecraft:thorns",
+        "minecraft:depth_strider",
+        "minecraft:frost_walker",
+        "minecraft:soul_speed",
+        "minecraft:swift_sneak",
+        "minecraft:luck_of_the_sea",
+        "minecraft:lure",
+        "minecraft:loyalty",
+        "minecraft:impaling",
+        "minecraft:riptide",
+        "minecraft:channeling",
+        "minecraft:multishot",
+        "minecraft:quick_charge",
+        "minecraft:piercing",
+        "minecraft:density",
+        "minecraft:breach",
+        "minecraft:wind_burst",
+        "minecraft:unbreaking",
+        "minecraft:mending",
+        "minecraft:binding_curse",
+        "minecraft:vanishing_curse"
+    );
 
     private NativeChat() {
     }
@@ -42,6 +95,30 @@ final class NativeChat {
             LOGGER.log(System.Logger.Level.WARNING, "Item-card extraction failed; relaying the message without a card", exception);
             return List.of();
         }
+    }
+
+    static List<ItemCard> linkedItemCards(Component chat, Player player) {
+        List<ItemCard> linked = new ArrayList<>();
+        walk(chat, player, linked, new ArrayList<>());
+        return ItemLinkResolver.resolve(linked, List.of(), List.of(), List.of());
+    }
+
+    static boolean hasItemHover(Component chat) {
+        if (chat == null) {
+            return false;
+        }
+        Deque<Component> pending = new ArrayDeque<>();
+        pending.add(chat);
+        int visited = 0;
+        while (!pending.isEmpty() && visited++ < MAX_NODES) {
+            Component component = pending.removeFirst();
+            HoverEvent hover = component.getStyle().getHoverEvent();
+            if (hover != null && hover.getAction() == HoverEvent.Action.SHOW_ITEM) {
+                return true;
+            }
+            pending.addAll(children(component));
+        }
+        return false;
     }
 
     static String locale(net.minecraft.server.level.ServerPlayer player, String fallback) {
@@ -86,8 +163,9 @@ final class NativeChat {
             pending.addAll(children(component));
         }
         List<String> names = new ArrayList<>();
-        for (ItemStack stack : inventory(player)) {
-            names.add(stack.getHoverName().getString());
+        for (EquippedStack equipped : candidateStacks(player)) {
+            names.add((equipped.location() == null ? "" : equipped.location() + "=")
+                + equipped.stack().getHoverName().getString());
         }
         return "component=" + (chat == null ? "null" : chat.getClass().getName()) + ", text=\""
             + (chat == null ? "" : chat.getString()) + "\", raw=\"" + rawText + "\", hovers=" + hovers
@@ -158,11 +236,12 @@ final class NativeChat {
 
     private static List<ItemLinkResolver.Candidate> candidates(Player player) {
         List<ItemLinkResolver.Candidate> candidates = new ArrayList<>();
-        for (ItemStack stack : inventory(player)) {
+        for (EquippedStack equipped : candidateStacks(player)) {
+            ItemStack stack = equipped.stack();
             List<String> tooltipLines = TooltipText.plain(tooltip(stack, player)).lines().toList();
             candidates.add(new ItemLinkResolver.Candidate(
                 List.of(stack.getHoverName().getString(), stack.getDisplayName().getString()), tooltipLines,
-                () -> card(stack, player)));
+                () -> card(stack, player, equipped.location())));
         }
         return candidates;
     }
@@ -185,7 +264,39 @@ final class NativeChat {
         return stacks;
     }
 
+    static List<EquippedStack> candidateStacks(Player player) {
+        List<EquippedStack> equipped = new ArrayList<>();
+        java.util.Set<ItemStack> seen = java.util.Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (ItemStack stack : inventory(player)) {
+            if (seen.add(stack)) {
+                equipped.add(new EquippedStack(stack, null));
+            }
+        }
+        if (player != null && net.neoforged.fml.ModList.get().isLoaded("curios")) {
+            appendAccessories(equipped, seen, player);
+        }
+        return List.copyOf(equipped);
+    }
+
+    private static void appendAccessories(List<EquippedStack> equipped, java.util.Set<ItemStack> seen, Player player) {
+        try {
+            for (EquippedStack accessory : CuriosLinks.equipped(player)) {
+                if (seen.add(accessory.stack())) {
+                    equipped.add(accessory);
+                }
+            }
+        } catch (RuntimeException | LinkageError failure) {
+            if (WARNINGS.getAndIncrement() < 10) {
+                LOGGER.log(System.Logger.Level.WARNING, "Curios item-link lookup unavailable", failure);
+            }
+        }
+    }
+
     static ItemCard card(ItemStack stack, Player player) {
+        return card(stack, player, null);
+    }
+
+    private static ItemCard card(ItemStack stack, Player player, String location) {
         ItemInspector.Inspection inspection = ItemInspector.inspect(stack, player);
         String id = "unknown:item";
         try {
@@ -193,8 +304,29 @@ final class NativeChat {
         } catch (Throwable exception) {
             warn("id", stack, exception);
         }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        lines.add(segments(inspection.name()).stream().flatMap(List::stream).toList());
+        lines.add(List.of(new TooltipText.Segment("Rarity: ", HEADER_GRAY),
+            new TooltipText.Segment(inspection.rarityName(), inspection.rgb())));
+        String itemName = normalizeTooltipLine(TooltipText.plain(segments(inspection.name())));
+        for (List<TooltipText.Segment> tooltipLine : inspection.lines()) {
+            String plain = TooltipText.plain(List.of(tooltipLine));
+            String normalized = normalizeTooltipLine(plain);
+            if (normalized.isEmpty() || normalized.equals(itemName) || normalized.startsWith("rarity")
+                || plain.strip().equals(id)) {
+                continue;
+            }
+            lines.add(tooltipLine);
+        }
+        if (location != null) {
+            lines.add(List.of(new TooltipText.Segment(location, HEADER_GRAY)));
+        }
         return new ItemCard(inspection.name().getString().strip(), id, stack.getCount(), inspection.rarityName(),
-            inspection.rgb(), List.of(), TooltipText.plain(inspection.lines()), TooltipText.ansi(inspection.lines()));
+            inspection.rgb(), List.of(), TooltipText.plain(lines), TooltipText.ansi(lines));
+    }
+
+    private static String normalizeTooltipLine(String value) {
+        return value.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
     }
 
     static void warn(String part, ItemStack stack, Throwable failure) {
@@ -213,39 +345,284 @@ final class NativeChat {
 
     static List<List<TooltipText.Segment>> tooltip(ItemStack stack, Player player) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        Item.TooltipContext context = player instanceof ServerPlayer serverPlayer
+            ? Item.TooltipContext.of(serverPlayer.serverLevel()) : Item.TooltipContext.of(player.level());
+        List<Component> raw = new ArrayList<>();
         try {
-            for (Component line : stack.getTooltipLines(Item.TooltipContext.of(player.level()), player, TooltipFlag.Default.NORMAL)) {
-                lines.addAll(segments(line));
-                if (lines.size() >= MAX_TOOLTIP_LINES) {
-                    return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
-                }
-            }
+            stack.getItem().appendHoverText(stack, context, raw, TooltipFlag.Default.NORMAL);
         } catch (RuntimeException | LinkageError exception) {
-            // Some mods build tooltips with client-only state; the card falls back to the item name.
             warn("tooltip", stack, exception);
+        }
+        for (Component line : raw) {
+            lines.addAll(segments(line));
+            if (lines.size() >= MAX_TOOLTIP_LINES) {
+                return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
+            }
         }
         return lines;
     }
 
+    @SuppressWarnings("unchecked")
+    static String apotheosisRarityPath(ItemStack stack) {
+        if (!net.neoforged.fml.ModList.get().isLoaded("apotheosis")) {
+            return null;
+        }
+        try {
+            ClassLoader loader = Thread.currentThread().getContextClassLoader();
+            Class<?> components = Class.forName("dev.shadowsoffire.apotheosis.Apoth$Components", false, loader);
+            Object rawType = components.getField("RARITY").get(null);
+            if (!(rawType instanceof DataComponentType<?> componentType)) {
+                return null;
+            }
+            Object holder = stack.get((DataComponentType<Object>) componentType);
+            if (holder == null) {
+                return null;
+            }
+            Object id = holder.getClass().getMethod("getId").invoke(holder);
+            return id instanceof net.minecraft.resources.ResourceLocation location ? location.getPath() : null;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            if (WARNINGS.getAndIncrement() < 5) {
+                LOGGER.log(System.Logger.Level.WARNING, "Apotheosis item rarity unavailable; using vanilla rarity", failure);
+            }
+            return null;
+        }
+    }
+
+    private record ModifierEntry(
+        String descriptionId,
+        String attributeName,
+        net.minecraft.world.entity.ai.attributes.AttributeModifier modifier
+    ) { }
+
+    private record SubRow(String text, int color) { }
+
     static List<List<TooltipText.Segment>> apotheosisAttributeLines(ItemStack stack) {
         var modifiers = stack.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        if (modifiers == null || modifiers.modifiers().isEmpty()) {
+        if (modifiers != null && !modifiers.showInTooltip()) {
+            return List.of();
+        }
+        java.util.Map<String, List<ModifierEntry>> bySlot = new java.util.LinkedHashMap<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        java.util.Map<String, Integer> sourceCounts = new java.util.HashMap<>();
+        if (modifiers != null) {
+            for (var entry : modifiers.modifiers()) {
+                collectModifier(bySlot, seen, sourceCounts, "component",
+                    entry.attribute(), entry.modifier(), entry.slot().getSerializedName());
+            }
+        }
+        sourceCounts.clear();
+        for (net.minecraft.world.entity.EquipmentSlotGroup slotGroup : net.minecraft.world.entity.EquipmentSlotGroup.values()) {
+            stack.forEachModifier(slotGroup, (attribute, modifier) -> collectModifier(
+                bySlot, seen, sourceCounts, "effective",
+                attribute, modifier, slotGroup.getSerializedName()));
+        }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        for (var slotEntry : bySlot.entrySet()) {
+            List<List<TooltipText.Segment>> slotLines = renderSlotAttributes(slotEntry.getValue());
+            if (!slotLines.isEmpty()) {
+                lines.add(List.of(new TooltipText.Segment(slotHeader(slotEntry.getKey()), HEADER_GRAY)));
+                lines.addAll(slotLines);
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static void collectModifier(java.util.Map<String, List<ModifierEntry>> bySlot,
+                                        java.util.Set<String> seen,
+                                        java.util.Map<String, Integer> sourceCounts,
+                                        String source,
+                                        net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
+                                        net.minecraft.world.entity.ai.attributes.AttributeModifier modifier,
+                                        String slot) {
+        if (modifier.amount() == 0.0) {
+            return;
+        }
+        String descriptionId = attribute.value().getDescriptionId();
+        String baseIdentity = slot + "|" + descriptionId + "|" + modifier.id() + "|"
+            + modifier.amount() + "|" + modifier.operation();
+        int occurrence = sourceCounts.merge(baseIdentity, 1, Integer::sum);
+        if (!seen.add(baseIdentity + "#" + occurrence)) {
+            return;
+        }
+        String name = descriptionId.equals("attribute.name.generic.sweeping_damage_ratio")
+            ? "Sweeping Damage Ratio" : Component.translatable(descriptionId).getString();
+        bySlot.computeIfAbsent(slot, key -> new ArrayList<>())
+            .add(new ModifierEntry(descriptionId, name, modifier));
+    }
+
+    private static List<List<TooltipText.Segment>> renderSlotAttributes(List<ModifierEntry> entries) {
+        java.util.Map<String, List<ModifierEntry>> byAttribute = new java.util.LinkedHashMap<>();
+        for (ModifierEntry entry : entries) {
+            byAttribute.computeIfAbsent(entry.descriptionId(), key -> new ArrayList<>()).add(entry);
+        }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        for (List<ModifierEntry> attrEntries : byAttribute.values()) {
+            String descriptionId = attrEntries.get(0).descriptionId();
+            String attributeName = attrEntries.get(0).attributeName();
+            boolean isKnockbackResistance = descriptionId.equals("attribute.name.generic.knockback_resistance");
+            double baseOffset = basePlayerOffset(descriptionId, attrEntries);
+            boolean hasBase = baseOffset > 0.0;
+
+            double addValueSum = 0.0;
+            double addMultBaseSum = 0.0;
+            double addMultTotalFactor = 1.0;
+            boolean hasAddValue = false;
+            boolean hasAddMultBase = false;
+            boolean hasAddMultTotal = false;
+
+            List<SubRow> subRows = new ArrayList<>();
+            if (hasBase) {
+                subRows.add(new SubRow(" " + formatNumber(baseOffset) + " " + attributeName, BASE_GREEN));
+            }
+
+            for (ModifierEntry entry : attrEntries) {
+                var mod = entry.modifier();
+                double amount = mod.amount();
+                var op = mod.operation();
+                boolean isBaseEntry = hasBase && op == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE
+                    && (mod.is(Item.BASE_ATTACK_DAMAGE_ID)
+                        || mod.is(Item.BASE_ATTACK_SPEED_ID)
+                        || mod.id().toString().equals("minecraft:base_entity_interaction_range"));
+                if (op == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
+                    addValueSum += amount;
+                    hasAddValue = true;
+                    if (isBaseEntry) {
+                        double displayedBase = baseOffset + amount;
+                        subRows.set(0, new SubRow(" " + formatNumber(displayedBase) + " " + attributeName, BASE_GREEN));
+                    } else if (isKnockbackResistance) {
+                        double scaled = amount * 100.0;
+                        subRows.add(new SubRow(formatSigned(scaled) + "% " + attributeName,
+                            amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                    } else {
+                        subRows.add(new SubRow(formatSigned(amount) + " " + attributeName,
+                            amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                    }
+                } else if (op == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE) {
+                    addMultBaseSum += amount;
+                    hasAddMultBase = true;
+                    double scaled = amount * 100.0;
+                    subRows.add(new SubRow(formatSigned(scaled) + "% " + attributeName,
+                        amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                } else {
+                    addMultTotalFactor *= (1.0 + amount);
+                    hasAddMultTotal = true;
+                    double scaled = amount * 100.0;
+                    subRows.add(new SubRow(formatSigned(scaled) + "% " + attributeName,
+                        amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                }
+            }
+
+            boolean merged = subRows.size() > 1;
+            if (hasBase || hasAddValue) {
+                double total = (baseOffset + addValueSum) * (1.0 + addMultBaseSum) * addMultTotalFactor;
+                if (hasBase) {
+                    lines.add(List.of(new TooltipText.Segment(
+                        " " + formatNumber(total) + " " + attributeName,
+                        merged ? MERGED_GOLD : BASE_GREEN)));
+                } else if (isKnockbackResistance) {
+                    double scaled = total * 100.0;
+                    int color = merged ? MERGED_GOLD : (total > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                    lines.add(List.of(new TooltipText.Segment(
+                        formatSigned(scaled) + "% " + attributeName, color)));
+                } else {
+                    int color = merged ? MERGED_GOLD : (total > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                    lines.add(List.of(new TooltipText.Segment(
+                        formatSigned(total) + " " + attributeName, color)));
+                }
+            } else if (hasAddMultBase) {
+                double scaled = addMultBaseSum * 100.0;
+                int color = merged ? MERGED_GOLD : (addMultBaseSum > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                lines.add(List.of(new TooltipText.Segment(
+                    formatSigned(scaled) + "% " + attributeName, color)));
+            } else if (hasAddMultTotal) {
+                double totalPct = (addMultTotalFactor - 1.0) * 100.0;
+                int color = merged ? MERGED_GOLD : (totalPct > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                lines.add(List.of(new TooltipText.Segment(
+                    formatSigned(totalPct) + "% " + attributeName, color)));
+            }
+
+            if (merged) {
+                java.util.Set<String> seenSubRows = new java.util.HashSet<>();
+                for (SubRow sub : subRows) {
+                    String rowText = sub.text();
+                    while (!seenSubRows.add(rowText)) {
+                        rowText = rowText + "\u200B";
+                    }
+                    lines.add(List.of(
+                        new TooltipText.Segment(" \u22ee ", HEADER_GRAY),
+                        new TooltipText.Segment(rowText, sub.color())
+                    ));
+                }
+            }
+        }
+        return lines;
+    }
+
+    private static double basePlayerOffset(String descriptionId, List<ModifierEntry> entries) {
+        if (descriptionId.equals("attribute.name.player.entity_interaction_range")) {
+            return 3.0;
+        }
+        for (ModifierEntry entry : entries) {
+            var mod = entry.modifier();
+            if (mod.operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
+                if (mod.is(Item.BASE_ATTACK_DAMAGE_ID)) {
+                    return 1.0;
+                }
+                if (mod.is(Item.BASE_ATTACK_SPEED_ID)) {
+                    return 4.0;
+                }
+            }
+        }
+        return 0.0;
+    }
+
+    private static String formatNumber(double value) {
+        String formatted = String.format(Locale.ROOT, "%.2f", value);
+        while (formatted.contains(".") && (formatted.endsWith("0") || formatted.endsWith("."))) {
+            formatted = formatted.substring(0, formatted.length() - 1);
+        }
+        return formatted.equals("-0") ? "0" : formatted;
+    }
+
+    private static String formatSigned(double value) {
+        String abs = formatNumber(Math.abs(value));
+        return (value >= 0.0 ? "+" : "-") + abs;
+    }
+
+    private static String slotHeader(String slot) {
+        return switch (slot) {
+            case "mainhand" -> "When in Main Hand:";
+            case "offhand" -> "When in Off Hand:";
+            case "head" -> "When on Head:";
+            case "chest" -> "When on Body:";
+            case "legs" -> "When on Legs:";
+            case "feet" -> "When on Feet:";
+            case "body" -> "When on Body:";
+            case "armor" -> "When Worn:";
+            default -> "When Equipped:";
+        };
+    }
+
+    static List<List<TooltipText.Segment>> loreLines(ItemStack stack) {
+        net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
+        if (lore == null || lore.styledLines().isEmpty()) {
             return List.of();
         }
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
-        for (var entry : modifiers.modifiers()) {
-            String name = Component.translatable(entry.attribute().value().getDescriptionId()).getString();
-            var modifier = entry.modifier();
-            double amount = modifier.amount();
-            boolean multiplier = modifier.operation() != net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE;
-            String value = multiplier
-                ? String.format(java.util.Locale.ROOT, "%+.2f%%", amount * 100.0)
-                : String.format(java.util.Locale.ROOT, "%+.2f", amount);
-            String slot = entry.slot().getSerializedName();
-            lines.add(List.of(new TooltipText.Segment(name + " (" + slot + "): ", 0xAAAAAA),
-                new TooltipText.Segment(value, 0xFFFFFF)));
+        for (Component line : lore.styledLines()) {
+            lines.addAll(segments(line));
         }
-        return lines;
+        return List.copyOf(lines);
+    }
+
+    static List<List<TooltipText.Segment>> unbreakableLines(ItemStack stack) {
+        net.minecraft.world.item.component.Unbreakable unbreakable =
+            stack.get(net.minecraft.core.component.DataComponents.UNBREAKABLE);
+        if (unbreakable == null || !unbreakable.showInTooltip()) {
+            return List.of();
+        }
+        return List.of(List.of(new TooltipText.Segment(
+            Component.translatable("item.unbreakable").getString(), POSITIVE_BLUE)));
     }
 
     static List<List<TooltipText.Segment>> containerSummary(ItemStack stack) {
@@ -285,35 +662,93 @@ final class NativeChat {
         if (counts.isEmpty()) {
             return;
         }
+        String prefix = label + ": ";
+        int bodyLimit = Math.max(0, 440 - prefix.length());
         StringBuilder summary = new StringBuilder();
         int displayed = 0;
+        boolean truncated = false;
         for (var entry : counts.entrySet()) {
             if (displayed >= 6) {
-                summary.append(", …");
+                truncated = true;
                 break;
             }
             String part = entry.getValue() + " × " + names.get(entry.getKey());
-            if (summary.length() + part.length() + (summary.isEmpty() ? 0 : 2) > 440) {
-                summary.append(", …");
+            int separatorLength = summary.isEmpty() ? 0 : 2;
+            int remaining = bodyLimit - summary.length() - separatorLength;
+            if (part.length() > remaining) {
+                truncated = true;
+                if (remaining > 0) {
+                    if (separatorLength > 0) {
+                        summary.append(", ");
+                    }
+                    if (remaining > 1) {
+                        summary.append(part, 0, safeEndIndex(part, remaining - 1));
+                    }
+                    summary.append('…');
+                } else if (summary.length() > 0 && bodyLimit - summary.length() >= 1) {
+                    summary.append('…');
+                }
                 break;
             }
-            if (!summary.isEmpty()) {
+            if (separatorLength > 0) {
                 summary.append(", ");
             }
             summary.append(part);
             displayed++;
         }
-        lines.add(List.of(new TooltipText.Segment(label + ": ", 0xAAAAAA),
+        if (truncated && summary.length() < bodyLimit && displayed >= 6 && counts.size() > displayed) {
+            String marker = summary.isEmpty() ? "…" : ", …";
+            if (summary.length() + marker.length() <= bodyLimit) {
+                summary.append(marker);
+            }
+        }
+        lines.add(List.of(new TooltipText.Segment(prefix, HEADER_GRAY),
             new TooltipText.Segment(summary.toString(), 0xFFFFFF)));
     }
 
+    private static int safeEndIndex(String value, int maxChars) {
+        int end = Math.min(value.length(), maxChars);
+        if (end > 0 && end < value.length() && Character.isHighSurrogate(value.charAt(end - 1))
+            && Character.isLowSurrogate(value.charAt(end))) {
+            end--;
+        }
+        return end;
+    }
+
     static List<List<TooltipText.Segment>> enchantments(ItemStack stack) {
-        List<List<TooltipText.Segment>> lines = new ArrayList<>();
-        for (var entry : EnchantmentHelper.getEnchantmentsForCrafting(stack).entrySet()) {
-            Component display = Enchantment.getFullname(entry.getKey(), entry.getIntValue());
-            lines.add(List.of(new TooltipText.Segment(display.getString(), 0xAAAAAA)));
+        java.util.Map<net.minecraft.core.Holder<Enchantment>, Integer> levels = new java.util.LinkedHashMap<>();
+        net.minecraft.world.item.enchantment.ItemEnchantments active = stack.getOrDefault(
+            net.minecraft.core.component.DataComponents.ENCHANTMENTS,
+            net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        net.minecraft.world.item.enchantment.ItemEnchantments stored = stack.getOrDefault(
+            net.minecraft.core.component.DataComponents.STORED_ENCHANTMENTS,
+            net.minecraft.world.item.enchantment.ItemEnchantments.EMPTY);
+        active.entrySet().forEach(entry -> levels.merge(entry.getKey(), entry.getIntValue(), Math::max));
+        stored.entrySet().forEach(entry -> levels.merge(entry.getKey(), entry.getIntValue(), Math::max));
+        List<java.util.Map.Entry<net.minecraft.core.Holder<Enchantment>, Integer>> sorted =
+            new ArrayList<>(levels.entrySet());
+        sorted.sort(java.util.Comparator
+            .comparingInt((java.util.Map.Entry<net.minecraft.core.Holder<Enchantment>, Integer> entry) ->
+                enchantmentOrderIndex(entry.getKey()))
+            .thenComparing(entry -> entry.getKey().getRegisteredName()));
+        List<List<TooltipText.Segment>> lines = new ArrayList<>(sorted.size());
+        for (var entry : sorted) {
+            Component display = Enchantment.getFullname(entry.getKey(), entry.getValue());
+            String text = display.getString();
+            boolean starred = text.contains("\u2605");
+            lines.add(List.of(new TooltipText.Segment(text, starred ? ENCHANT_CYAN : 0xFFFFFF)));
         }
         return lines;
+    }
+
+    private static int enchantmentOrderIndex(net.minecraft.core.Holder<Enchantment> holder) {
+        int vanillaIndex = VANILLA_ENCHANTMENT_ORDER.indexOf(holder.getRegisteredName());
+        if (vanillaIndex >= 0) {
+            return vanillaIndex;
+        }
+        return holder.is(EnchantmentTags.TOOLTIP_ORDER)
+            ? VANILLA_ENCHANTMENT_ORDER.size()
+            : VANILLA_ENCHANTMENT_ORDER.size() + 1;
     }
 
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
