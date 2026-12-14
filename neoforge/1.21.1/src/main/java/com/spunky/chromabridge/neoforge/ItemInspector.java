@@ -30,8 +30,9 @@ final class ItemInspector {
         fallbacks.addAll(NativeChat.loreLines(stack));
         fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
         fallbacks.addAll(NativeChat.unbreakableLines(stack));
+        boolean hasStoredEnergyLine = TooltipText.plain(lines).toLowerCase(java.util.Locale.ROOT).contains("stored energy:");
         var energy = stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.ITEM);
-        if (energy != null && energy.getMaxEnergyStored() > 0) {
+        if (!hasStoredEnergyLine && energy != null && energy.getMaxEnergyStored() > 0) {
             fallbacks.add(List.of(
                 new TooltipText.Segment("Stored energy: ", 0xAAAAAA),
                 new TooltipText.Segment(energy.getEnergyStored() + " / " + energy.getMaxEnergyStored() + " FE", 0x55FF55)));

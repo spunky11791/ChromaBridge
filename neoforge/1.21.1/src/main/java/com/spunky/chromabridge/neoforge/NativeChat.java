@@ -401,13 +401,10 @@ final class NativeChat {
 
     static List<List<TooltipText.Segment>> apotheosisAttributeLines(ItemStack stack) {
         var modifiers = stack.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        if (modifiers != null && !modifiers.showInTooltip()) {
-            return List.of();
-        }
         java.util.Map<String, List<ModifierEntry>> bySlot = new java.util.LinkedHashMap<>();
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
         java.util.Map<String, Integer> sourceCounts = new java.util.HashMap<>();
-        if (modifiers != null) {
+        if (modifiers != null && modifiers.showInTooltip()) {
             for (var entry : modifiers.modifiers()) {
                 collectModifier(bySlot, seen, sourceCounts, "component",
                     entry.attribute(), entry.modifier(), entry.slot().getSerializedName());
