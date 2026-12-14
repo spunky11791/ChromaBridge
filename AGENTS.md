@@ -16,3 +16,8 @@
 ## Local Modpack Paths & Inspection Rules
 - **ATM10 `mods/` directory:** `/home/spunky117/DiscordIntegration/1.21.1/run-gametest/mods`
 - **Targeted JAR inspection only:** Never scan or bulk-decompile the entire `mods/` folder. Inspect only the specific mod JAR requested (e.g., `irons_spellbooks`, `ars_nouveau`, `silentgear`, `sophisticatedbackpacks`) using `javap` or `cfr`.
+
+## Mod Component & Rarity Rules
+- **Mod-Specific `DeepItemData` Formatters:** Keep `tryFormatModComponent` handlers in `DeepItemData.java` for `irons_spellbooks:spell_container`, `ars_nouveau:*_caster`, `silentgear:construction` / `properties`, and `sophisticated*` components (and keep raw UI/color/container keys suppressed).
+- **Rarity Resolution (`ItemRarity`):** Ignore numeric-only `Rarity: <number>` lines in `fromTooltipLines` (e.g., Silent Gear numeric rarity) and preserve custom hover-name RGB colors when vanilla rarity is `COMMON`.
+- **1.21.1 Attributes & Energy (`NativeChat` / `ItemInspector`):** Always run `stack.forEachModifier(...)` even when `DataComponents.ATTRIBUTE_MODIFIERS` has `showInTooltip = false`, and only append fallback `Capabilities.EnergyStorage.ITEM` (`FE`/`kFE`/`MFE`) if `Stored energy:` is not already present.
