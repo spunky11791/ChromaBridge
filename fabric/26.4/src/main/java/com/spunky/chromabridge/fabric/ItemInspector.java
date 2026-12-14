@@ -30,7 +30,9 @@ final class ItemInspector {
             fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
         }
         fallbacks.addAll(NativeChat.unbreakableLines(stack));
-        fallbacks.addAll(NativeChat.containerSummary(stack));
+        if (!TooltipText.plain(lines).contains(" x ")) {
+            fallbacks.addAll(NativeChat.containerSummary(stack));
+        }
         fallbacks.addAll(NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, fallbacks);
         lines = PerceptualAnsiColors.mapSegments(lines);
