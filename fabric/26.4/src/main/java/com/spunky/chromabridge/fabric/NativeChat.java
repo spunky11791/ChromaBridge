@@ -280,25 +280,242 @@ final class NativeChat {
         return lines;
     }
 
+    private static final int HEADER_GRAY = 0xAAAAAA;
+    private static final int BASE_GREEN = 0x00AA00;
+    private static final int POSITIVE_BLUE = 0x5555FF;
+    private static final int NEGATIVE_RED = 0xFF5555;
+    private static final int MERGED_GOLD = 0xFFAA00;
+
+    private record ModifierEntry(
+        String descriptionId,
+        String attributeName,
+        net.minecraft.world.entity.ai.attributes.AttributeModifier modifier
+    ) { }
+
+    private record SubRow(String text, int color) { }
+
     static List<List<TooltipText.Segment>> apotheosisAttributeLines(ItemStack stack) {
         var modifiers = stack.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
-        if (modifiers == null || modifiers.modifiers().isEmpty()) {
+        java.util.Map<String, List<ModifierEntry>> bySlot = new java.util.LinkedHashMap<>();
+        java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+        java.util.Map<String, Integer> sourceCounts = new java.util.HashMap<>();
+        if (modifiers != null) {
+            for (var entry : modifiers.modifiers()) {
+                collectModifier(bySlot, seen, sourceCounts, "component",
+                    entry.attribute(), entry.modifier(), entry.slot().getSerializedName());
+            }
+        }
+        sourceCounts.clear();
+        for (net.minecraft.world.entity.EquipmentSlotGroup slotGroup : net.minecraft.world.entity.EquipmentSlotGroup.values()) {
+            stack.forEachModifier(slotGroup, (attribute, modifier, display) -> collectModifier(
+                bySlot, seen, sourceCounts, "effective",
+                attribute, modifier, slotGroup.getSerializedName()));
+        }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        for (var slotEntry : bySlot.entrySet()) {
+            List<List<TooltipText.Segment>> slotLines = renderSlotAttributes(slotEntry.getValue());
+            if (!slotLines.isEmpty()) {
+                lines.add(List.of(new TooltipText.Segment(slotHeader(slotEntry.getKey()), HEADER_GRAY)));
+                lines.addAll(slotLines);
+            }
+        }
+        return List.copyOf(lines);
+    }
+
+    private static void collectModifier(java.util.Map<String, List<ModifierEntry>> bySlot,
+                                        java.util.Set<String> seen,
+                                        java.util.Map<String, Integer> sourceCounts,
+                                        String source,
+                                        net.minecraft.core.Holder<net.minecraft.world.entity.ai.attributes.Attribute> attribute,
+                                        net.minecraft.world.entity.ai.attributes.AttributeModifier modifier,
+                                        String slot) {
+        if (modifier.amount() == 0.0) {
+            return;
+        }
+        String descriptionId = attribute.value().getDescriptionId();
+        String baseIdentity = slot + "|" + descriptionId + "|" + modifier.id() + "|"
+            + modifier.amount() + "|" + modifier.operation();
+        int occurrence = sourceCounts.merge(baseIdentity, 1, Integer::sum);
+        if (!seen.add(baseIdentity + "#" + occurrence)) {
+            return;
+        }
+        String name = descriptionId.equals("attribute.name.generic.sweeping_damage_ratio")
+            ? "Sweeping Damage Ratio" : Component.translatable(descriptionId).getString();
+        bySlot.computeIfAbsent(slot, key -> new ArrayList<>())
+            .add(new ModifierEntry(descriptionId, name, modifier));
+    }
+
+    private static List<List<TooltipText.Segment>> renderSlotAttributes(List<ModifierEntry> entries) {
+        java.util.Map<String, List<ModifierEntry>> byAttribute = new java.util.LinkedHashMap<>();
+        for (ModifierEntry entry : entries) {
+            byAttribute.computeIfAbsent(entry.descriptionId(), key -> new ArrayList<>()).add(entry);
+        }
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        for (List<ModifierEntry> attrEntries : byAttribute.values()) {
+            String descriptionId = attrEntries.get(0).descriptionId();
+            String attributeName = attrEntries.get(0).attributeName();
+            boolean isKnockbackResistance = descriptionId.equals("attribute.name.generic.knockback_resistance");
+            double baseOffset = basePlayerOffset(descriptionId, attrEntries);
+            boolean hasBase = baseOffset > 0.0;
+
+            double addValueSum = 0.0;
+            double addMultBaseSum = 0.0;
+            double addMultTotalFactor = 1.0;
+            boolean hasAddValue = false;
+            boolean hasAddMultBase = false;
+            boolean hasAddMultTotal = false;
+
+            List<SubRow> subRows = new ArrayList<>();
+            if (hasBase) {
+                subRows.add(new SubRow(" " + formatNumber(baseOffset) + " " + attributeName, BASE_GREEN));
+            }
+
+            for (ModifierEntry entry : attrEntries) {
+                var mod = entry.modifier();
+                double amount = mod.amount();
+                var op = mod.operation();
+                boolean isBaseEntry = hasBase && op == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE
+                    && (mod.is(Item.BASE_ATTACK_DAMAGE_ID)
+                        || mod.is(Item.BASE_ATTACK_SPEED_ID)
+                        || mod.id().toString().equals("minecraft:base_entity_interaction_range"));
+                if (op == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
+                    addValueSum += amount;
+                    hasAddValue = true;
+                    if (isBaseEntry) {
+                        double displayedBase = baseOffset + amount;
+                        subRows.set(0, new SubRow(" " + formatNumber(displayedBase) + " " + attributeName, BASE_GREEN));
+                    } else if (isKnockbackResistance) {
+                        double scaled = amount * 100.0;
+                        subRows.add(new SubRow(formatSigned(scaled) + "% " + attributeName,
+                            amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                    } else {
+                        subRows.add(new SubRow(formatSigned(amount) + " " + attributeName,
+                            amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                    }
+                } else if (op == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_MULTIPLIED_BASE) {
+                    addMultBaseSum += amount;
+                    hasAddMultBase = true;
+                    double scaled = amount * 100.0;
+                    subRows.add(new SubRow(formatSigned(scaled) + "% " + attributeName,
+                        amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                } else {
+                    addMultTotalFactor *= (1.0 + amount);
+                    hasAddMultTotal = true;
+                    double scaled = amount * 100.0;
+                    subRows.add(new SubRow(formatSigned(scaled) + "% " + attributeName,
+                        amount > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED));
+                }
+            }
+
+            boolean merged = subRows.size() > 1;
+            if (hasBase || hasAddValue) {
+                double total = (baseOffset + addValueSum) * (1.0 + addMultBaseSum) * addMultTotalFactor;
+                if (hasBase) {
+                    lines.add(List.of(new TooltipText.Segment(
+                        " " + formatNumber(total) + " " + attributeName,
+                        merged ? MERGED_GOLD : BASE_GREEN)));
+                } else if (isKnockbackResistance) {
+                    double scaled = total * 100.0;
+                    int color = merged ? MERGED_GOLD : (total > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                    lines.add(List.of(new TooltipText.Segment(
+                        formatSigned(scaled) + "% " + attributeName, color)));
+                } else {
+                    int color = merged ? MERGED_GOLD : (total > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                    lines.add(List.of(new TooltipText.Segment(
+                        formatSigned(total) + " " + attributeName, color)));
+                }
+            } else if (hasAddMultBase) {
+                double scaled = addMultBaseSum * 100.0;
+                int color = merged ? MERGED_GOLD : (addMultBaseSum > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                lines.add(List.of(new TooltipText.Segment(
+                    formatSigned(scaled) + "% " + attributeName, color)));
+            } else if (hasAddMultTotal) {
+                double totalPct = (addMultTotalFactor - 1.0) * 100.0;
+                int color = merged ? MERGED_GOLD : (totalPct > 0.0 ? POSITIVE_BLUE : NEGATIVE_RED);
+                lines.add(List.of(new TooltipText.Segment(
+                    formatSigned(totalPct) + "% " + attributeName, color)));
+            }
+
+            if (merged) {
+                java.util.Set<String> seenSubRows = new java.util.HashSet<>();
+                for (SubRow sub : subRows) {
+                    String rowText = sub.text();
+                    while (!seenSubRows.add(rowText)) {
+                        rowText = rowText + "\u200B";
+                    }
+                    lines.add(List.of(
+                        new TooltipText.Segment(" \u22ee ", HEADER_GRAY),
+                        new TooltipText.Segment(rowText, sub.color())
+                    ));
+                }
+            }
+        }
+        return lines;
+    }
+
+    private static double basePlayerOffset(String descriptionId, List<ModifierEntry> entries) {
+        if (descriptionId.equals("attribute.name.player.entity_interaction_range")) {
+            return 3.0;
+        }
+        for (ModifierEntry entry : entries) {
+            var mod = entry.modifier();
+            if (mod.operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
+                if (mod.is(Item.BASE_ATTACK_DAMAGE_ID)) {
+                    return 1.0;
+                }
+                if (mod.is(Item.BASE_ATTACK_SPEED_ID)) {
+                    return 4.0;
+                }
+            }
+        }
+        return 0.0;
+    }
+
+    private static String formatNumber(double value) {
+        String formatted = String.format(Locale.ROOT, "%.2f", value);
+        while (formatted.contains(".") && (formatted.endsWith("0") || formatted.endsWith("."))) {
+            formatted = formatted.substring(0, formatted.length() - 1);
+        }
+        return formatted.equals("-0") ? "0" : formatted;
+    }
+
+    private static String formatSigned(double value) {
+        String abs = formatNumber(Math.abs(value));
+        return (value >= 0.0 ? "+" : "-") + abs;
+    }
+
+    private static String slotHeader(String slot) {
+        return switch (slot) {
+            case "mainhand" -> "When in Main Hand:";
+            case "offhand" -> "When in Off Hand:";
+            case "head" -> "When on Head:";
+            case "chest" -> "When on Body:";
+            case "legs" -> "When on Legs:";
+            case "feet" -> "When on Feet:";
+            case "body" -> "When on Body:";
+            case "armor" -> "When Worn:";
+            default -> "When Equipped:";
+        };
+    }
+
+    static List<List<TooltipText.Segment>> loreLines(ItemStack stack) {
+        net.minecraft.world.item.component.ItemLore lore = stack.get(net.minecraft.core.component.DataComponents.LORE);
+        if (lore == null || lore.styledLines().isEmpty()) {
             return List.of();
         }
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
-        for (var entry : modifiers.modifiers()) {
-            String name = Component.translatable(entry.attribute().value().getDescriptionId()).getString();
-            var modifier = entry.modifier();
-            double amount = modifier.amount();
-            boolean multiplier = modifier.operation() != net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE;
-            String value = multiplier
-                ? String.format(java.util.Locale.ROOT, "%+.2f%%", amount * 100.0)
-                : String.format(java.util.Locale.ROOT, "%+.2f", amount);
-            String slot = entry.slot().getSerializedName();
-            lines.add(List.of(new TooltipText.Segment(name + " (" + slot + "): ", 0xAAAAAA),
-                new TooltipText.Segment(value, 0xFFFFFF)));
+        for (Component line : lore.styledLines()) {
+            lines.addAll(segments(line));
         }
-        return lines;
+        return List.copyOf(lines);
+    }
+
+    static List<List<TooltipText.Segment>> unbreakableLines(ItemStack stack) {
+        if (!stack.has(net.minecraft.core.component.DataComponents.UNBREAKABLE)) {
+            return List.of();
+        }
+        return List.of(List.of(new TooltipText.Segment(
+            Component.translatable("item.unbreakable").getString(), POSITIVE_BLUE)));
     }
 
     static List<List<TooltipText.Segment>> containerSummary(ItemStack stack) {
