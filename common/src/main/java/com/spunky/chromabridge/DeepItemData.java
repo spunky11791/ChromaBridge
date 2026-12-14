@@ -54,6 +54,9 @@ public final class DeepItemData {
                 continue;
             }
             Object value = entry.getValue();
+            if (depth == 0 && value instanceof Map<?, ?> nested && tryFormatModComponent(key, (Map<String, Object>) nested, lines)) {
+                continue;
+            }
             String label = humanize(key);
             if (value instanceof Map<?, ?> nested) {
                 if (depth >= MAX_DEPTH || nested.isEmpty()) {
@@ -221,5 +224,166 @@ public final class DeepItemData {
             segments.add(new TooltipText.Segment(value, VALUE_RGB));
         }
         return segments;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static boolean tryFormatModComponent(
+        String componentId, Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        if ("irons_spellbooks:spell_container".equals(componentId)) {
+            formatIronsSpellContainer(data, lines);
+            return true;
+        }
+        if ("ars_nouveau:spell_caster".equals(componentId)
+            || "ars_nouveau:scry_caster".equals(componentId)
+            || "ars_nouveau:tome_caster".equals(componentId)
+            || "ars_nouveau:reactive_caster".equals(componentId)) {
+            formatArsSpellCaster(data, lines);
+            return true;
+        }
+        return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void formatIronsSpellContainer(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        int maxSpells = intValue(data.get("maxSpells"), -1);
+        List<String> slotLines = new ArrayList<>();
+        Object rawList = data.get("data");
+        if (rawList instanceof List<?> entries) {
+            List<Map<String, Object>> sorted = new ArrayList<>();
+            for (Object entry : entries) {
+                if (entry instanceof Map<?, ?> map) {
+                    sorted.add((Map<String, Object>) map);
+                }
+            }
+            sorted.sort(java.util.Comparator.comparingInt(slot -> intValue(slot.get("index"), 0)));
+            for (Map<String, Object> slot : sorted) {
+                String spellId = stringValue(slot.get("id"));
+                if (spellId.isEmpty() || "irons_spellbooks:none".equals(spellId)) {
+                    continue;
+                }
+                String spellName = humanize(spellId);
+                int index = intValue(slot.get("index"), -1);
+                int level = intValue(slot.get("level"), 0);
+                boolean locked = booleanValue(slot.get("locked"));
+                StringBuilder detail = new StringBuilder(spellName);
+                if (level > 0 || locked) {
+                    detail.append(" (");
+                    if (level > 0) {
+                        detail.append("Level ").append(level);
+                    }
+                    if (locked) {
+                        if (level > 0) {
+                            detail.append(", ");
+                        }
+                        detail.append("Locked");
+                    }
+                    detail.append(')');
+                }
+                String prefix = index >= 0 ? "Slot " + (index + 1) + ": " : "Spell: ";
+                slotLines.add(prefix + detail);
+            }
+        }
+        if (slotLines.isEmpty() && maxSpells <= 0) {
+            return;
+        }
+        String header = maxSpells > 0 ? "Spells (" + slotLines.size() + "/" + maxSpells + "):" : "Spells:";
+        lines.add(line(0, header, null));
+        for (String slotLine : slotLines) {
+            if (lines.size() >= MAX_LINES) {
+                return;
+            }
+            int colon = slotLine.indexOf(": ");
+            lines.add(line(1, slotLine.substring(0, colon + 2), slotLine.substring(colon + 2)));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void formatArsSpellCaster(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        int maxSlots = intValue(data.get("max_slots"), -1);
+        int currentSlot = intValue(data.get("current_slot"), -1);
+        String flavorText = text(stringValue(data.get("flavor_text")));
+        List<Map.Entry<Integer, String>> renderedSlots = new ArrayList<>();
+        Object rawSpells = data.get("spells");
+        if (rawSpells instanceof Map<?, ?> spellMap) {
+            List<Map.Entry<Integer, Map<String, Object>>> sorted = new ArrayList<>();
+            for (Map.Entry<?, ?> entry : spellMap.entrySet()) {
+                if (entry.getValue() instanceof Map<?, ?> spellData) {
+                    int slotIndex = parseSlotIndex(String.valueOf(entry.getKey()));
+                    if (slotIndex >= 0) {
+                        sorted.add(Map.entry(slotIndex, (Map<String, Object>) spellData));
+                    }
+                }
+            }
+            sorted.sort(Map.Entry.comparingByKey());
+            for (var entry : sorted) {
+                Map<String, Object> spell = entry.getValue();
+                String name = stringValue(spell.get("name")).strip();
+                List<String> glyphs = new ArrayList<>();
+                if (spell.get("recipe") instanceof List<?> recipe) {
+                    for (Object part : recipe) {
+                        String rawPart = stringValue(part);
+                        if (!rawPart.isEmpty()) {
+                            String glyph = humanize(rawPart);
+                            if (glyph.startsWith("Glyph ")) {
+                                glyph = glyph.substring("Glyph ".length());
+                            }
+                            if (!glyph.isEmpty()) {
+                                glyphs.add(glyph);
+                            }
+                        }
+                    }
+                }
+                if (name.isEmpty() && glyphs.isEmpty()) {
+                    continue;
+                }
+                StringBuilder summary = new StringBuilder();
+                if (!name.isEmpty()) {
+                    summary.append(name);
+                    if (!glyphs.isEmpty()) {
+                        summary.append(" (").append(String.join(", ", glyphs)).append(')');
+                    }
+                } else {
+                    summary.append(String.join(", ", glyphs));
+                }
+                renderedSlots.add(Map.entry(entry.getKey(), summary.toString()));
+            }
+        }
+        if (renderedSlots.isEmpty() && maxSlots <= 0 && flavorText == null) {
+            return;
+        }
+        String header = maxSlots > 0 ? "Spells (" + renderedSlots.size() + "/" + maxSlots + "):" : "Spells:";
+        lines.add(line(0, header, null));
+        if (maxSlots > 1 && currentSlot >= 0 && lines.size() < MAX_LINES) {
+            lines.add(line(1, "Active Slot: ", Integer.toString(currentSlot + 1)));
+        }
+        if (flavorText != null && lines.size() < MAX_LINES) {
+            lines.add(line(1, "Flavor: ", flavorText));
+        }
+        for (var slot : renderedSlots) {
+            if (lines.size() >= MAX_LINES) {
+                return;
+            }
+            lines.add(line(1, "Slot " + (slot.getKey() + 1) + ": ", slot.getValue()));
+        }
+    }
+
+    private static int parseSlotIndex(String raw) {
+        try {
+            return Integer.parseInt(raw.strip());
+        } catch (NumberFormatException ignored) {
+            return -1;
+        }
+    }
+
+    private static int intValue(Object value, int fallback) {
+        return value instanceof Number number ? number.intValue() : fallback;
+    }
+
+    private static boolean booleanValue(Object value) {
+        return value instanceof Boolean flag && flag;
+    }
+
+    private static String stringValue(Object value) {
+        return value instanceof String text ? text : "";
     }
 }

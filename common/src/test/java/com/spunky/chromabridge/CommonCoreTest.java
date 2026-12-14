@@ -994,4 +994,62 @@ final class CommonCoreTest {
         var plain = merged.stream().map(line -> TooltipText.plain(List.of(line))).toList();
         assertEquals(List.of("Implicits:", "8 Armor", "When on Body:", "+8 Armor"), plain);
     }
+
+    @Test
+    void deepItemDataFormatsIronsSpellbooksAndArsNouveauSpellContainers() {
+        java.util.Map<String, Object> ironsSpell1 = new java.util.LinkedHashMap<>();
+        ironsSpell1.put("id", "irons_spellbooks:teleport");
+        ironsSpell1.put("index", 2);
+        ironsSpell1.put("level", 3);
+        ironsSpell1.put("locked", true);
+        java.util.Map<String, Object> ironsSpell0 = new java.util.LinkedHashMap<>();
+        ironsSpell0.put("id", "irons_spellbooks:fireball");
+        ironsSpell0.put("index", 0);
+        ironsSpell0.put("level", 5);
+        ironsSpell0.put("locked", false);
+        java.util.Map<String, Object> ironsContainer = new java.util.LinkedHashMap<>();
+        ironsContainer.put("maxSpells", 10);
+        ironsContainer.put("spellWheel", true);
+        ironsContainer.put("mustEquip", true);
+        ironsContainer.put("improved", false);
+        ironsContainer.put("data", List.of(ironsSpell1, ironsSpell0));
+
+        java.util.Map<String, Object> arsSlot0 = new java.util.LinkedHashMap<>();
+        arsSlot0.put("name", "Miner");
+        arsSlot0.put("color", java.util.Map.of("r", 255, "g", 25, "b", 180));
+        arsSlot0.put("recipe", List.of("ars_nouveau:glyph_touch", "ars_nouveau:glyph_break", "ars_nouveau:glyph_amplify"));
+        java.util.Map<String, Object> arsSlot9 = new java.util.LinkedHashMap<>();
+        arsSlot9.put("name", "");
+        arsSlot9.put("recipe", List.of("ars_nouveau:glyph_self", "ars_nouveau:glyph_heal"));
+        java.util.Map<String, Object> arsSpells = new java.util.LinkedHashMap<>();
+        arsSpells.put("9", arsSlot9);
+        arsSpells.put("0", arsSlot0);
+        java.util.Map<String, Object> arsCaster = new java.util.LinkedHashMap<>();
+        arsCaster.put("current_slot", 0);
+        arsCaster.put("max_slots", 10);
+        arsCaster.put("is_hidden", false);
+        arsCaster.put("flavor_text", "");
+        arsCaster.put("spells", arsSpells);
+
+        java.util.Map<String, Object> ironsRoot = new java.util.LinkedHashMap<>();
+        ironsRoot.put("irons_spellbooks:spell_container", ironsContainer);
+        List<String> ironsLines = DeepItemData.lines(ironsRoot).stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Spells (2/10):",
+            "  Slot 1: Fireball (Level 5)",
+            "  Slot 3: Teleport (Level 3, Locked)"
+        ), ironsLines);
+
+        java.util.Map<String, Object> arsRoot = new java.util.LinkedHashMap<>();
+        arsRoot.put("ars_nouveau:spell_caster", arsCaster);
+        List<String> arsLines = DeepItemData.lines(arsRoot).stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Spells (2/10):",
+            "  Active Slot: 1",
+            "  Slot 1: Miner (Touch, Break, Amplify)",
+            "  Slot 10: Self, Heal"
+        ), arsLines);
+    }
 }
