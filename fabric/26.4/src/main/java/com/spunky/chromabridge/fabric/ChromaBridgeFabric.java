@@ -26,6 +26,7 @@ import net.minecraft.world.item.ItemStackTemplate;
 
 public final class ChromaBridgeFabric implements ModInitializer {
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
+    private static final int PICKER_ROWS = 3, PICKER_SLOTS = 27, PREVIEW_START = 9, MAX_SHARED_ITEMS = 9, CLEAR_SLOT = 0, INFO_SLOT = 4, SHARE_SLOT = 8;
     private final BridgeConfigStore configStore = new BridgeConfigStore(
         FabricLoader.getInstance().getConfigDir().resolve("chromabridge.toml")
     );
@@ -104,45 +105,30 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 .executes(context -> showDiscord(context.getSource()))));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(Commands.literal("showitem")
-                .executes(context -> {
-                    if (!runtime.config().enableShowItemCommand()) {
-                        context.getSource().sendFailure(bridgeMessage("The /showitem command is disabled by the server owner."));
-                        return 0;
-                    }
-                    return shareHeldItem(context.getSource());
-                })));
+                .executes(c -> runtime.config().enableShowItemCommand() ? shareHeldItem(c.getSource()) : fail(c.getSource(), "The /showitem command is disabled by the server owner."))));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+            dispatcher.register(Commands.literal("showitems")
+                .executes(c -> runtime.config().enableShowItemCommand() ? openItemPicker(c.getSource()) : fail(c.getSource(), "The /showitems command is disabled by the server owner."))));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             registeredDispatcher = dispatcher;
             dispatcher.register(Commands.literal("chromabridge")
-                .executes(context -> showHelp(context.getSource()))
-                .then(Commands.literal("shareitem").executes(context -> shareHeldItem(context.getSource())))
-                .then(Commands.literal("status").executes(context -> {
-                    return showStatus(context.getSource());
-                }))
-                .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .executes(context -> setEnabled(context.getSource(), true)))
-                .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .executes(context -> setEnabled(context.getSource(), false)))
-                .then(Commands.literal("shareitems").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .executes(context -> setItemSharing(context.getSource(), true)))
-                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .executes(context -> setItemSharing(context.getSource(), false))))
+                .executes(c -> showHelp(c.getSource()))
+                .then(Commands.literal("status").executes(c -> showStatus(c.getSource())))
+                .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setEnabled(c.getSource(), true)))
+                .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setEnabled(c.getSource(), false)))
+                .then(Commands.literal("itemsharing").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setItemSharing(c.getSource(), true)))
+                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setItemSharing(c.getSource(), false))))
                 .then(Commands.literal("servermessages").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .executes(context -> setServerMessages(context.getSource(), true)))
-                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .executes(context -> setServerMessages(context.getSource(), false))))
-                .then(Commands.literal("mdchatname").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .executes(context -> setAngleNames(context.getSource(), true)))
-                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                        .executes(context -> setAngleNames(context.getSource(), false))))
+                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setServerMessages(c.getSource(), true)))
+                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setServerMessages(c.getSource(), false))))
+                .then(Commands.literal("namebrackets").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setAngleNames(c.getSource(), true)))
+                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setAngleNames(c.getSource(), false))))
                 .then(Commands.literal("itemdump").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .executes(context -> dumpHeldItem(context.getSource()))
-                .then(Commands.literal("raw").executes(context -> dumpHeldItemRaw(context.getSource()))))
-                .then(Commands.literal("reload").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
-                    .executes(context -> reload(context.getSource()))));
+                    .executes(c -> dumpHeldItem(c.getSource()))
+                    .then(Commands.literal("raw").executes(c -> dumpHeldItemRaw(c.getSource()))))
+                .then(Commands.literal("reload").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> reload(c.getSource()))));
         });
         LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 26.4");
     }
@@ -165,11 +151,31 @@ public final class ChromaBridgeFabric implements ModInitializer {
     }
 
     private int showHelp(CommandSourceStack source) {
-        String help = isOperator(source)
-            ? "Commands: /chromabridge status, /discord. Admin: on, off, shareitems on|off, mdchatname, itemdump, reload."
-            : "Commands: /chromabridge status, /discord.";
-        source.sendSuccess(() -> bridgeMessage(help), false);
+        MutableComponent help = Component.literal("[ChromaBridge]").withStyle(ChatFormatting.AQUA);
+        appendHelpLine(help, "/discord", "Displays the Discord invite link");
+        appendHelpLine(help, "/showitem", "Shares the item held in your hand");
+        appendHelpLine(help, "/showitems", "Opens a window to share multiple items");
+        appendHelpLine(help, "/chromabridge status", "Shows current relay and Discord status");
+        if (isOperator(source)) {
+            appendHelpLine(help, "/chromabridge on|off", "Enables or disables the Discord relay");
+            appendHelpLine(help, "/chromabridge itemsharing on|off", "Toggles sharing items to Discord");
+            appendHelpLine(help, "/chromabridge servermessages on|off", "Toggles relaying server /say messages");
+            appendHelpLine(help, "/chromabridge namebrackets on|off", "Toggles angle brackets on Discord names");
+            appendHelpLine(help, "/chromabridge itemdump", "Dumps inspected data for your held item");
+            appendHelpLine(help, "/chromabridge reload", "Reloads chromabridge.toml");
+        }
+        source.sendSuccess(() -> help, false);
         return 1;
+    }
+
+    private static void appendHelpLine(MutableComponent message, String command, String description) {
+        message.append(Component.literal("\n" + command).withStyle(ChatFormatting.AQUA));
+        message.append(Component.literal(" - " + description).withStyle(ChatFormatting.WHITE));
+    }
+
+    private int fail(CommandSourceStack source, String message) {
+        source.sendFailure(bridgeMessage(message));
+        return 0;
     }
 
     private int showStatus(CommandSourceStack source) {
@@ -426,46 +432,180 @@ public final class ChromaBridgeFabric implements ModInitializer {
         }
     }
 
-    private int shareHeldItem(CommandSourceStack source) {
+    private int openItemPicker(CommandSourceStack source) {
         if (!runtime.config().enableItemSharing()) {
-            source.sendFailure(Component.literal("Discord item sharing is currently disabled."));
+            source.sendFailure(bridgeMessage("Discord item sharing is currently disabled."));
             return 0;
         }
         try {
             ServerPlayer player = source.getPlayerOrException();
-            var stack = player.getMainHandItem();
+            net.minecraft.world.SimpleContainer display = new net.minecraft.world.SimpleContainer(PICKER_SLOTS);
+            List<Integer> selectedPlayerSlots = new java.util.ArrayList<>();
+            Runnable refresh = () -> {
+                for (int slot = 0; slot < PICKER_SLOTS; slot++) {
+                    display.setItem(slot, net.minecraft.world.item.ItemStack.EMPTY);
+                }
+                display.setItem(CLEAR_SLOT, namedControl(net.minecraft.world.item.Items.BARRIER, "Clear Selection", ChatFormatting.RED));
+                display.setItem(INFO_SLOT, namedControl(net.minecraft.world.item.Items.ENDER_PEARL,
+                    "Selected: " + selectedPlayerSlots.size() + "/" + MAX_SHARED_ITEMS + " (click inventory items)",
+                    ChatFormatting.AQUA));
+                display.setItem(SHARE_SLOT, namedControl(net.minecraft.world.item.Items.EMERALD,
+                    selectedPlayerSlots.isEmpty() ? "Select items below first" : "Share Selected Items",
+                    selectedPlayerSlots.isEmpty() ? ChatFormatting.GRAY : ChatFormatting.GREEN));
+                for (int index = 0; index < selectedPlayerSlots.size() && index < MAX_SHARED_ITEMS; index++) {
+                    net.minecraft.world.item.ItemStack invStack = player.getInventory().getItem(selectedPlayerSlots.get(index));
+                    display.setItem(PREVIEW_START + index, invStack.isEmpty() ? net.minecraft.world.item.ItemStack.EMPTY : invStack.copy());
+                }
+            };
+            refresh.run();
+            player.openMenu(new net.minecraft.world.SimpleMenuProvider(
+                (containerId, playerInventory, viewer) -> new net.minecraft.world.inventory.ChestMenu(net.minecraft.world.inventory.MenuType.GENERIC_9x3, containerId,
+                    playerInventory, display, PICKER_ROWS) {
+                    @Override
+                    public net.minecraft.world.item.ItemStack quickMoveStack(net.minecraft.world.entity.player.Player quickPlayer, int index) {
+                        return net.minecraft.world.item.ItemStack.EMPTY;
+                    }
+
+                    @Override
+                    public void clicked(int slotId, int button, net.minecraft.world.inventory.ContainerInput clickType, net.minecraft.world.entity.player.Player clickPlayer) {
+                        if (slotId < 0 || clickType == net.minecraft.world.inventory.ContainerInput.THROW || clickType == net.minecraft.world.inventory.ContainerInput.CLONE
+                            || clickType == net.minecraft.world.inventory.ContainerInput.SWAP || clickType == net.minecraft.world.inventory.ContainerInput.QUICK_CRAFT) {
+                            return;
+                        }
+                        if (slotId == CLEAR_SLOT) {
+                            selectedPlayerSlots.clear();
+                            refresh.run();
+                            broadcastChanges();
+                            return;
+                        }
+                        if (slotId == SHARE_SLOT) {
+                            List<net.minecraft.world.item.ItemStack> chosen = new java.util.ArrayList<>();
+                            for (int invSlot : selectedPlayerSlots) {
+                                net.minecraft.world.item.ItemStack stack = player.getInventory().getItem(invSlot);
+                                if (!stack.isEmpty()) {
+                                    chosen.add(stack.copy());
+                                }
+                            }
+                            player.closeContainer();
+                            if (!chosen.isEmpty()) {
+                                shareItemStacks(player, chosen);
+                            }
+                            return;
+                        }
+                        if (slotId >= PREVIEW_START && slotId < PREVIEW_START + MAX_SHARED_ITEMS) {
+                            int previewIndex = slotId - PREVIEW_START;
+                            if (previewIndex < selectedPlayerSlots.size()) {
+                                selectedPlayerSlots.remove(previewIndex);
+                                refresh.run();
+                                broadcastChanges();
+                            }
+                            return;
+                        }
+                        if (slotId >= PICKER_SLOTS && slotId < slots.size()) {
+                            var menuSlot = slots.get(slotId);
+                            if (menuSlot.container instanceof net.minecraft.world.entity.player.Inventory) {
+                                int invSlot = menuSlot.getContainerSlot();
+                                net.minecraft.world.item.ItemStack invStack = player.getInventory().getItem(invSlot);
+                                if (!invStack.isEmpty()) {
+                                    int existing = selectedPlayerSlots.indexOf(invSlot);
+                                    if (existing >= 0) {
+                                        selectedPlayerSlots.remove(existing);
+                                    } else if (selectedPlayerSlots.size() < MAX_SHARED_ITEMS) {
+                                        selectedPlayerSlots.add(invSlot);
+                                    }
+                                    refresh.run();
+                                    broadcastChanges();
+                                }
+                            }
+                        }
+                    }
+                },
+                Component.literal("Share Items")));
+            return 1;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
+            source.sendFailure(bridgeMessage("Only players can use this command."));
+            return 0;
+        }
+    }
+
+    private int shareHeldItem(CommandSourceStack source) {
+        if (!runtime.config().enableItemSharing()) {
+            source.sendFailure(bridgeMessage("Discord item sharing is currently disabled."));
+            return 0;
+        }
+        try {
+            ServerPlayer player = source.getPlayerOrException();
+            net.minecraft.world.item.ItemStack stack = player.getMainHandItem();
             if (stack.isEmpty()) {
                 stack = player.getOffhandItem();
             }
             if (stack.isEmpty()) {
-                source.sendFailure(Component.literal("Hold an item in your hand first."));
+                source.sendFailure(bridgeMessage("Hold an item in your hand first."));
                 return 0;
             }
-            final net.minecraft.world.item.ItemStack sharedStack = stack;
-            var card = NativeChat.card(stack, player);
-            if (card == null) {
-                source.sendFailure(Component.literal("Could not read the held item."));
-                return 0;
-            }
-            if (runtime.config().hasDiscordCredentials() && runtime.config().enabled() && !runtime.sendPlayerMessage(NativeChat.displayName(player), player.nameAndId().name(),
-                player.getUUID(), "[" + card.title() + "]", java.util.List.of(card))) {
-                source.sendFailure(Component.literal("Could not send the item to Discord."));
-                return 0;
-            }
-            MutableComponent itemName = sharedStack.getHoverName().copy().withStyle(style -> style
-                .withColor(net.minecraft.network.chat.TextColor.fromRgb(card.rarityRgb())).withHoverEvent(
-                new net.minecraft.network.chat.HoverEvent.ShowItem(ItemStackTemplate.fromNonEmptyStack(sharedStack))));
-            MutableComponent broadcast = Component.literal("<" + player.nameAndId().name() + "> [")
-                .append(itemName).append("]");
-            MinecraftServer current = player.level().getServer();
-            if (current != null) {
-                current.getPlayerList().broadcastSystemMessage(broadcast, false);
-            }
-            return 1;
+            return shareItemStacks(player, List.of(stack.copy())) ? 1 : 0;
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
-            source.sendFailure(Component.literal("Only players can use this command."));
+            source.sendFailure(bridgeMessage("Only players can use this command."));
             return 0;
         }
+    }
+
+    private boolean shareItemStacks(ServerPlayer player, List<net.minecraft.world.item.ItemStack> stacks) {
+        List<net.minecraft.world.item.ItemStack> validStacks = new java.util.ArrayList<>();
+        List<com.spunky.chromabridge.ItemCard> cards = new java.util.ArrayList<>();
+        for (net.minecraft.world.item.ItemStack stack : stacks) {
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            com.spunky.chromabridge.ItemCard card = NativeChat.card(stack, player);
+            if (card != null) {
+                validStacks.add(stack);
+                cards.add(card);
+            }
+        }
+        if (cards.isEmpty()) {
+            player.sendSystemMessage(bridgeMessage("Could not read the selected item."));
+            return false;
+        }
+        String discordText = cards.stream().map(card -> "[" + card.title() + "]").collect(java.util.stream.Collectors.joining(" "));
+        if (runtime.config().hasDiscordCredentials() && runtime.config().enabled() && !runtime.sendPlayerMessage(NativeChat.displayName(player), player.nameAndId().name(),
+            player.getUUID(), discordText, cards)) {
+            player.sendSystemMessage(bridgeMessage("Could not send the item to Discord."));
+            return false;
+        }
+        MutableComponent broadcast = Component.literal("<" + player.nameAndId().name() + "> ");
+        for (int index = 0; index < validStacks.size(); index++) {
+            if (index > 0) {
+                broadcast.append(Component.literal(" "));
+            }
+            net.minecraft.world.item.ItemStack sharedStack = validStacks.get(index);
+            com.spunky.chromabridge.ItemCard card = cards.get(index);
+            String plainTitle = stripOuterBrackets(sharedStack.getHoverName().getString());
+            MutableComponent linked = Component.literal("[" + plainTitle + "]").withStyle(style -> style
+                .withColor(net.minecraft.network.chat.TextColor.fromRgb(card.rarityRgb()))
+                .withHoverEvent(new net.minecraft.network.chat.HoverEvent.ShowItem(ItemStackTemplate.fromNonEmptyStack(sharedStack))));
+            broadcast.append(linked);
+        }
+        MinecraftServer current = player.level().getServer();
+        if (current != null) {
+            current.getPlayerList().broadcastSystemMessage(broadcast, false);
+        }
+        return true;
+    }
+
+    private static String stripOuterBrackets(String value) {
+        String trimmed = value == null ? "" : value.strip();
+        while (trimmed.length() >= 2 && trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).strip();
+        }
+        return trimmed;
+    }
+
+    private static net.minecraft.world.item.ItemStack namedControl(net.minecraft.world.item.Item item, String label, ChatFormatting color) {
+        net.minecraft.world.item.ItemStack stack = new net.minecraft.world.item.ItemStack(item);
+        stack.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal(label)
+            .withStyle(style -> style.withItalic(false).withColor(color)));
+        return stack;
     }
 
     private int reportConfigFailure(CommandSourceStack source, IOException exception) {
