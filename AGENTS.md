@@ -12,3 +12,7 @@
 ## Verification & Git Rules
 - Run `./gradlew :common:test` and `./gradlew build` after every code change.
 - Never run `git push` or modify `LICENSE` unless explicitly asked.
+
+## Local Modpack Paths & Inspection Rules
+- **ATM10 `mods/` directory:** `/home/spunky117/DiscordIntegration/1.21.1/run-gametest/mods`
+- **Targeted JAR inspection only:** Never scan or bulk-decompile the entire `mods/` folder. Inspect only the specific mod JAR requested (e.g., `irons_spellbooks`, `ars_nouveau`, `silentgear`, `sophisticatedbackpacks`) using `javap` or `cfr`.
