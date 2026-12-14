@@ -978,4 +978,20 @@ final class CommonCoreTest {
         assertEquals(-1, lines.get(0).get(0).rgb());
         assertEquals(0xAAAAAA, lines.get(0).get(1).rgb());
     }
+
+    @org.junit.jupiter.api.Test
+    void tooltipMergePreservesSlotHeadersAndTrimsEmptyOnes() {
+        var primary = List.of(
+            List.of(new TooltipText.Segment("Implicits:", 0xFFFFFF)),
+            List.of(new TooltipText.Segment("8 Armor", 0x5555FF))
+        );
+        var extra = List.of(
+            List.of(new TooltipText.Segment("When on Body:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment("+8 Armor", 0x5555FF)),
+            List.of(new TooltipText.Segment("When on Head:", 0xAAAAAA))
+        );
+        var merged = TooltipMerge.merge(primary, extra);
+        var plain = merged.stream().map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of("Implicits:", "8 Armor", "When on Body:", "+8 Armor"), plain);
+    }
 }
