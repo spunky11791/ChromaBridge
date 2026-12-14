@@ -29,7 +29,9 @@ final class ItemInspector {
         if (!TooltipText.plain(lines).contains("When ")) {
             fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
         }
-        fallbacks.addAll(NativeChat.unbreakableLines(stack));
+        if (!TooltipText.plain(lines).contains("Unbreakable")) {
+            fallbacks.addAll(NativeChat.unbreakableLines(stack));
+        }
         if (!TooltipText.plain(lines).contains(" x ")) {
             fallbacks.addAll(NativeChat.containerSummary(stack));
         }
