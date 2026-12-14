@@ -26,7 +26,9 @@ final class ItemInspector {
         List<List<TooltipText.Segment>> fallbacks = new ArrayList<>();
         fallbacks.addAll(NativeChat.enchantments(stack));
         fallbacks.addAll(NativeChat.loreLines(stack));
-        fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
+        if (!TooltipText.plain(lines).contains("When ")) {
+            fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
+        }
         fallbacks.addAll(NativeChat.unbreakableLines(stack));
         fallbacks.addAll(NativeChat.containerSummary(stack));
         fallbacks.addAll(NativeChat.deepItemData(stack));
