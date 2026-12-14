@@ -101,12 +101,16 @@ public final class ChromaBridgeFabric implements ModInitializer {
         });
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(Commands.literal("discord")
-                .requires(source -> runtime.config().enableDiscordCommand())
                 .executes(context -> showDiscord(context.getSource()))));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(Commands.literal("showitem")
-                .requires(source -> runtime.config().enableShowItemCommand())
-                .executes(context -> shareHeldItem(context.getSource()))));
+                .executes(context -> {
+                    if (!runtime.config().enableShowItemCommand()) {
+                        context.getSource().sendFailure(bridgeMessage("The /showitem command is disabled by the server owner."));
+                        return 0;
+                    }
+                    return shareHeldItem(context.getSource());
+                })));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             registeredDispatcher = dispatcher;
             dispatcher.register(Commands.literal("chromabridge")
@@ -115,29 +119,29 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 .then(Commands.literal("status").executes(context -> {
                     return showStatus(context.getSource());
                 }))
-                .then(Commands.literal("on").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> setEnabled(context.getSource(), true)))
-                .then(Commands.literal("off").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> setEnabled(context.getSource(), false)))
-                .then(Commands.literal("shareitems").requires(ChromaBridgeFabric::isOperator)
-                    .then(Commands.literal("on").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("shareitems").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .executes(context -> setItemSharing(context.getSource(), true)))
-                    .then(Commands.literal("off").requires(ChromaBridgeFabric::isOperator)
+                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .executes(context -> setItemSharing(context.getSource(), false))))
-                .then(Commands.literal("servermessages").requires(ChromaBridgeFabric::isOperator)
-                    .then(Commands.literal("on").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("servermessages").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .executes(context -> setServerMessages(context.getSource(), true)))
-                    .then(Commands.literal("off").requires(ChromaBridgeFabric::isOperator)
+                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .executes(context -> setServerMessages(context.getSource(), false))))
-                .then(Commands.literal("mdchatname").requires(ChromaBridgeFabric::isOperator)
-                    .then(Commands.literal("on").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("mdchatname").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
+                    .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .executes(context -> setAngleNames(context.getSource(), true)))
-                    .then(Commands.literal("off").requires(ChromaBridgeFabric::isOperator)
+                    .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                         .executes(context -> setAngleNames(context.getSource(), false))))
-                .then(Commands.literal("itemdump").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("itemdump").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> dumpHeldItem(context.getSource()))
                 .then(Commands.literal("raw").executes(context -> dumpHeldItemRaw(context.getSource()))))
-                .then(Commands.literal("reload").requires(ChromaBridgeFabric::isOperator)
+                .then(Commands.literal("reload").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER)))
                     .executes(context -> reload(context.getSource()))));
         });
         LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 26.4");
