@@ -52,7 +52,11 @@ final class ItemInspector {
         } else {
             List<String> plainLines = TooltipText.plain(lines).lines().toList();
             ItemRarity.Result tooltipRarity = ItemRarity.fromTooltipLines(plainLines);
-            rarity = tooltipRarity != null ? tooltipRarity : ItemRarity.vanilla(vanillaName);
+            Integer nameRgb = name.getStyle().getColor() != null ? name.getStyle().getColor().getValue() : null;
+            if (nameRgb == null && !name.getSiblings().isEmpty() && name.getSiblings().get(0).getStyle().getColor() != null) {
+                nameRgb = name.getSiblings().get(0).getStyle().getColor().getValue();
+            }
+            rarity = tooltipRarity != null ? tooltipRarity : ItemRarity.vanilla(vanillaName, nameRgb);
         }
         return new Inspection(name, lines, rarity.name(), rarity.rgb());
     }

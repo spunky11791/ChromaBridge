@@ -33,10 +33,26 @@ public final class ItemRarity {
     }
 
     public static Result vanilla(String rarityName) {
-        if (rarityName == null || rarityName.isBlank()) {
+        return vanilla(rarityName, null);
+    }
+
+    public static Result vanilla(String rarityName, Integer nameRgb) {
+        String normalized = rarityName == null ? "" : rarityName.strip().toLowerCase(Locale.ROOT);
+        if ((normalized.isEmpty() || "common".equals(normalized)) && nameRgb != null) {
+            int rgb = nameRgb & 0xFFFFFF;
+            if (rgb != 0xFFFFFF && rgb != 0xAAAAAA && rgb != 0x555555 && rgb != 0x000000) {
+                return switch (rgb) {
+                    case 0xFFFF55 -> new Result("Uncommon", rgb);
+                    case 0x55FFFF -> new Result("Rare", rgb);
+                    case 0xFF55FF -> new Result("Epic", rgb);
+                    default -> new Result("Common", rgb);
+                };
+            }
+        }
+        if (normalized.isEmpty()) {
             return new Result("Common", 0xAAAAAA);
         }
-        return switch (rarityName.strip().toLowerCase(Locale.ROOT)) {
+        return switch (normalized) {
             case "common" -> new Result("Common", 0xAAAAAA);
             case "uncommon" -> new Result("Uncommon", 0x55FF55);
             case "rare" -> new Result("Rare", 0x5555FF);
@@ -75,7 +91,7 @@ public final class ItemRarity {
                 continue;
             }
             String tier = stripped.substring("rarity:".length()).strip();
-            if (tier.isEmpty()) {
+            if (tier.isEmpty() || !tier.chars().anyMatch(Character::isLetter)) {
                 continue;
             }
             Result known = apotheosis(tier);
