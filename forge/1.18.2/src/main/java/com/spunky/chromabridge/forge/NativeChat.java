@@ -602,15 +602,20 @@ final class NativeChat {
 
     static List<String> dumpRaw(ItemStack stack, net.minecraft.server.level.ServerPlayer player) {
         String itemId = String.valueOf(net.minecraft.core.Registry.ITEM.getKey(stack.getItem()));
-        net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(
-            itemId, stack.getCount(), "nbt", tag == null ? "{}" : tag.toString());
+        String payload = (stack.getTag() == null ? "{}" : stack.getTag().toString());
+        String full = com.spunky.chromabridge.ItemDumpFormatter.fullPayload(itemId, stack.getCount(), "nbt", payload);
+        java.nio.file.Path gameDir = player.server.getServerDirectory().toPath();
+        String saved;
+        try {
+            saved = com.spunky.chromabridge.ItemDumpFormatter.writeDumpFile(gameDir, itemId, full);
+        } catch (java.io.IOException failure) {
+            saved = "failed (" + failure.getMessage() + ")";
+        }
+        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(itemId, stack.getCount(), "nbt", payload, saved);
     }
 
     static String dumpRawFull(ItemStack stack) {
         String itemId = String.valueOf(net.minecraft.core.Registry.ITEM.getKey(stack.getItem()));
-        net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        return com.spunky.chromabridge.ItemDumpFormatter.fullPayload(
-            itemId, stack.getCount(), "nbt", tag == null ? "{}" : tag.toString());
+        return com.spunky.chromabridge.ItemDumpFormatter.fullPayload(itemId, stack.getCount(), "nbt", (stack.getTag() == null ? "{}" : stack.getTag().toString()));
     }
 }

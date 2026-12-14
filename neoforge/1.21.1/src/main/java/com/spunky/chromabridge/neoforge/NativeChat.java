@@ -811,12 +811,19 @@ final class NativeChat {
     static List<String> dumpRaw(ItemStack stack, net.minecraft.server.level.ServerPlayer player) {
         String itemId = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
         String payload = String.valueOf(stack.getComponents());
-        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(itemId, stack.getCount(), "components", payload);
+        String full = com.spunky.chromabridge.ItemDumpFormatter.fullPayload(itemId, stack.getCount(), "components", payload);
+        java.nio.file.Path gameDir = player.server.getServerDirectory();
+        String saved;
+        try {
+            saved = com.spunky.chromabridge.ItemDumpFormatter.writeDumpFile(gameDir, itemId, full);
+        } catch (java.io.IOException failure) {
+            saved = "failed (" + failure.getMessage() + ")";
+        }
+        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(itemId, stack.getCount(), "components", payload, saved);
     }
 
     static String dumpRawFull(ItemStack stack) {
         String itemId = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
-        return com.spunky.chromabridge.ItemDumpFormatter.fullPayload(
-            itemId, stack.getCount(), "components", String.valueOf(stack.getComponents()));
+        return com.spunky.chromabridge.ItemDumpFormatter.fullPayload(itemId, stack.getCount(), "components", String.valueOf(stack.getComponents()));
     }
 }
