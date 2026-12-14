@@ -1052,4 +1052,73 @@ final class CommonCoreTest {
             "  Slot 10: Self, Heal"
         ), arsLines);
     }
+
+    @Test
+    void deepItemDataFormatsSilentGearAndSophisticatedStorageConcise() {
+        java.util.Map<String, Object> bladePart = new java.util.LinkedHashMap<>();
+        bladePart.put("part", "silentgear:sword_blade");
+        bladePart.put("item", java.util.Map.of(
+            "id", "silentgear:sword_blade",
+            "count", 1,
+            "components", java.util.Map.of(
+                "silentgear:material_list", List.of(java.util.Map.of("material", "silentgear:diamond")),
+                "silentgear:grade", "S")));
+        java.util.Map<String, Object> rodPart = new java.util.LinkedHashMap<>();
+        rodPart.put("part", "silentgear:rod");
+        rodPart.put("item", java.util.Map.of(
+            "id", "silentgear:rod",
+            "count", 1,
+            "components", java.util.Map.of(
+                "silentgear:material", java.util.Map.of("material", "silentgear:blaze_rod"))));
+
+        java.util.Map<String, Object> construction = new java.util.LinkedHashMap<>();
+        construction.put("parts", List.of(bladePart, rodPart));
+        construction.put("example", false);
+        construction.put("broken_count", 0);
+        construction.put("repairedCount", 2);
+
+        java.util.Map<String, Object> properties = new java.util.LinkedHashMap<>();
+        properties.put("silentgear:durability", java.util.Map.of("value", 1561.0f, "operation", "AVERAGE"));
+        properties.put("silentgear:attack_damage", 7.5f);
+        properties.put("silentgear:traits", List.of(
+            java.util.Map.of("trait", "silentgear:malleable", "level", 3),
+            java.util.Map.of("trait", "silentgear:jagged", "level", 1)));
+
+        java.util.Map<String, Object> gearRoot = new java.util.LinkedHashMap<>();
+        gearRoot.put("silentgear:model_key", "sword:diamond");
+        gearRoot.put("silentgear:construction", construction);
+        gearRoot.put("silentgear:properties", properties);
+
+        List<String> gearLines = DeepItemData.lines(gearRoot).stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Parts:",
+            "  Sword Blade: Diamond (Grade S)",
+            "  Rod: Blaze Rod",
+            "Repaired Count: 2",
+            "Traits: Malleable 3, Jagged 1",
+            "Stats:",
+            "  Durability: 1561",
+            "  Attack Damage: 7.5"
+        ), gearLines);
+
+        java.util.Map<String, Object> backpackRoot = new java.util.LinkedHashMap<>();
+        backpackRoot.put("sophisticatedcore:number_of_inventory_slots", 54);
+        backpackRoot.put("sophisticatedcore:number_of_upgrade_slots", 3);
+        backpackRoot.put("sophisticatedcore:main_color", -16777216);
+        backpackRoot.put("sophisticatedcore:accent_color", -1);
+        backpackRoot.put("sophisticatedcore:sort_by", "NAME");
+        backpackRoot.put("sophisticatedbackpacks:columns_taken", 9);
+        backpackRoot.put("sophisticatedstorage:wood_type", "oak");
+        backpackRoot.put("sophisticatedstorage:packed", true);
+
+        List<String> backpackLines = DeepItemData.lines(backpackRoot).stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Inventory Slots: 54",
+            "Upgrade Slots: 3",
+            "Wood Type: Oak",
+            "Packed: Yes"
+        ), backpackLines);
+    }
 }

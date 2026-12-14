@@ -54,7 +54,7 @@ public final class DeepItemData {
                 continue;
             }
             Object value = entry.getValue();
-            if (depth == 0 && value instanceof Map<?, ?> nested && tryFormatModComponent(key, (Map<String, Object>) nested, lines)) {
+            if (depth == 0 && tryFormatModComponent(key, value, lines)) {
                 continue;
             }
             String label = humanize(key);
@@ -226,21 +226,232 @@ public final class DeepItemData {
         return segments;
     }
 
+    private static final Set<String> SUPPRESSED_MOD_COMPONENTS = Set.of(
+        "silentgear:model_key",
+        "silentgear:model_index",
+        "silentgear:is_example",
+        "silentgear:selected_slot",
+        "silentgear:contained_items",
+        "sophisticatedcore:main_color",
+        "sophisticatedcore:accent_color",
+        "sophisticatedcore:open_tab_id",
+        "sophisticatedcore:sort_by",
+        "sophisticatedcore:render_info_tag",
+        "sophisticatedcore:shift_click_into_storage",
+        "sophisticatedcore:refill_crafting_grid",
+        "sophisticatedcore:refill_input",
+        "sophisticatedcore:cooking_inventory",
+        "sophisticatedcore:lenient_container",
+        "sophisticatedbackpacks:columns_taken",
+        "sophisticatedbackpacks:tier_upgrade_source_columns",
+        "sophisticatedbackpacks:tier_upgrade_source_inventory_slots",
+        "sophisticatedbackpacks:tier_upgrade_source_upgrade_slots",
+        "sophisticatedbackpacks:tier_upgrade_operation_id",
+        "sophisticatedstorage:tank_containers",
+        "sophisticatedstorage:tank_upgrades",
+        "sophisticatedstorage:slot_colors",
+        "sophisticatedstorage:first_inventory_slot",
+        "sophisticatedstorage:shows_tier",
+        "sophisticatedstorage:lock_visible",
+        "sophisticatedstorage:upgrades_visible",
+        "sophisticatedstorage:counts_visible",
+        "sophisticatedstorage:fill_levels_visible",
+        "sophisticatedstorage:flat_top",
+        "sophisticatedstorage:remaining_parts"
+    );
+
     @SuppressWarnings("unchecked")
     private static boolean tryFormatModComponent(
-        String componentId, Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
-        if ("irons_spellbooks:spell_container".equals(componentId)) {
-            formatIronsSpellContainer(data, lines);
+        String componentId, Object value, List<List<TooltipText.Segment>> lines) {
+        if (SUPPRESSED_MOD_COMPONENTS.contains(componentId)) {
             return true;
         }
-        if ("ars_nouveau:spell_caster".equals(componentId)
-            || "ars_nouveau:scry_caster".equals(componentId)
-            || "ars_nouveau:tome_caster".equals(componentId)
-            || "ars_nouveau:reactive_caster".equals(componentId)) {
-            formatArsSpellCaster(data, lines);
+        if (value instanceof Map<?, ?> map) {
+            Map<String, Object> data = (Map<String, Object>) map;
+            if ("irons_spellbooks:spell_container".equals(componentId)) {
+                formatIronsSpellContainer(data, lines);
+                return true;
+            }
+            if ("ars_nouveau:spell_caster".equals(componentId)
+                || "ars_nouveau:scry_caster".equals(componentId)
+                || "ars_nouveau:tome_caster".equals(componentId)
+                || "ars_nouveau:reactive_caster".equals(componentId)) {
+                formatArsSpellCaster(data, lines);
+                return true;
+            }
+            if ("silentgear:construction".equals(componentId)) {
+                formatSilentGearConstruction(data, lines);
+                return true;
+            }
+            if ("silentgear:properties".equals(componentId)) {
+                formatSilentGearProperties(data, lines);
+                return true;
+            }
+        }
+        return tryFormatSophisticatedScalar(componentId, value, lines);
+    }
+
+    private static boolean tryFormatSophisticatedScalar(
+        String componentId, Object value, List<List<TooltipText.Segment>> lines) {
+        if ("sophisticatedcore:number_of_inventory_slots".equals(componentId)) {
+            int slots = intValue(value, 0);
+            if (slots > 0 && lines.size() < MAX_LINES) {
+                lines.add(line(0, "Inventory Slots: ", Integer.toString(slots)));
+            }
+            return true;
+        }
+        if ("sophisticatedcore:number_of_upgrade_slots".equals(componentId)) {
+            int slots = intValue(value, 0);
+            if (slots > 0 && lines.size() < MAX_LINES) {
+                lines.add(line(0, "Upgrade Slots: ", Integer.toString(slots)));
+            }
+            return true;
+        }
+        if ("sophisticatedstorage:wood_type".equals(componentId)
+            || "sophisticatedstorage:simple_material".equals(componentId)) {
+            String rendered = scalar(componentId, value);
+            if (rendered != null && lines.size() < MAX_LINES) {
+                String label = "sophisticatedstorage:wood_type".equals(componentId) ? "Wood Type: " : "Material: ";
+                lines.add(line(0, label, humanize(rendered)));
+            }
+            return true;
+        }
+        if ("sophisticatedstorage:packed".equals(componentId)
+            || "sophisticatedstorage:locked".equals(componentId)
+            || "sophisticatedstorage:double_chest".equals(componentId)) {
+            if (booleanValue(value) && lines.size() < MAX_LINES) {
+                lines.add(line(0, humanize(componentId) + ": ", "Yes"));
+            }
             return true;
         }
         return false;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void formatSilentGearConstruction(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        List<String[]> partRows = new ArrayList<>();
+        if (data.get("parts") instanceof List<?> parts) {
+            for (Object entry : parts) {
+                if (!(entry instanceof Map<?, ?> partMap)) {
+                    continue;
+                }
+                String partId = stringValue(partMap.get("part"));
+                if (partId.isEmpty()) {
+                    continue;
+                }
+                String partLabel = humanize(partId);
+                String materials = extractSilentGearMaterials((Map<String, Object>) partMap);
+                if (!materials.isEmpty()) {
+                    partRows.add(new String[] {partLabel + ": ", materials});
+                } else {
+                    partRows.add(new String[] {partLabel, null});
+                }
+            }
+        }
+        int brokenCount = intValue(data.get("broken_count"), 0);
+        int repairedCount = intValue(data.get("repairedCount"), 0);
+        if (partRows.isEmpty() && brokenCount <= 0 && repairedCount <= 0) {
+            return;
+        }
+        if (!partRows.isEmpty() && lines.size() < MAX_LINES) {
+            lines.add(line(0, "Parts:", null));
+            for (String[] row : partRows) {
+                if (lines.size() >= MAX_LINES) {
+                    return;
+                }
+                lines.add(line(1, row[0], row[1]));
+            }
+        }
+        if (brokenCount > 0 && lines.size() < MAX_LINES) {
+            lines.add(line(0, "Broken Count: ", Integer.toString(brokenCount)));
+        }
+        if (repairedCount > 0 && lines.size() < MAX_LINES) {
+            lines.add(line(0, "Repaired Count: ", Integer.toString(repairedCount)));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
+    private static String extractSilentGearMaterials(Map<String, Object> partMap) {
+        if (!(partMap.get("item") instanceof Map<?, ?> itemMap)) {
+            return "";
+        }
+        if (!(itemMap.get("components") instanceof Map<?, ?> components)) {
+            return "";
+        }
+        List<String> names = new ArrayList<>();
+        if (components.get("silentgear:material_list") instanceof List<?> list) {
+            for (Object matEntry : list) {
+                if (matEntry instanceof Map<?, ?> matMap) {
+                    String matId = stringValue(matMap.get("material"));
+                    if (!matId.isEmpty()) {
+                        names.add(humanize(matId));
+                    }
+                }
+            }
+        } else if (components.get("silentgear:material") instanceof Map<?, ?> singleMat) {
+            String matId = stringValue(singleMat.get("material"));
+            if (!matId.isEmpty()) {
+                names.add(humanize(matId));
+            }
+        }
+        String grade = stringValue(components.get("silentgear:grade")).strip();
+        if (names.isEmpty()) {
+            return "";
+        }
+        String joined = String.join(", ", names);
+        return grade.isEmpty() ? joined : joined + " (Grade " + grade + ")";
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void formatSilentGearProperties(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        String traitsSummary = null;
+        List<String[]> statRows = new ArrayList<>();
+        for (Map.Entry<String, Object> entry : data.entrySet()) {
+            String propKey = entry.getKey();
+            Object propVal = entry.getValue();
+            if ("silentgear:traits".equals(propKey) && propVal instanceof List<?> traitList) {
+                List<String> traits = new ArrayList<>();
+                for (Object item : traitList) {
+                    if (item instanceof Map<?, ?> traitMap) {
+                        String traitId = stringValue(traitMap.get("trait"));
+                        if (!traitId.isEmpty()) {
+                            int level = intValue(traitMap.get("level"), 0);
+                            traits.add(level > 0 ? humanize(traitId) + " " + level : humanize(traitId));
+                        }
+                    }
+                }
+                if (!traits.isEmpty()) {
+                    traitsSummary = String.join(", ", traits);
+                }
+                continue;
+            }
+            Number numeric = null;
+            if (propVal instanceof Number number) {
+                numeric = number;
+            } else if (propVal instanceof Map<?, ?> valMap && valMap.get("value") instanceof Number number) {
+                numeric = number;
+            }
+            if (numeric != null) {
+                statRows.add(new String[] {humanize(propKey) + ": ", number(propKey, numeric)});
+            } else {
+                String rendered = scalar(propKey, propVal);
+                if (rendered != null) {
+                    statRows.add(new String[] {humanize(propKey) + ": ", rendered});
+                }
+            }
+        }
+        if (traitsSummary != null && lines.size() < MAX_LINES) {
+            lines.add(line(0, "Traits: ", traitsSummary));
+        }
+        if (!statRows.isEmpty() && lines.size() < MAX_LINES) {
+            lines.add(line(0, "Stats:", null));
+            for (String[] row : statRows) {
+                if (lines.size() >= MAX_LINES) {
+                    return;
+                }
+                lines.add(line(1, row[0], row[1]));
+            }
+        }
     }
 
     @SuppressWarnings("unchecked")
