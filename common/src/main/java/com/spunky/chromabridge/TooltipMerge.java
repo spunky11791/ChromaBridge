@@ -20,22 +20,30 @@ public final class TooltipMerge {
         Set<String> seen = new HashSet<>();
         int chars = 0;
         for (List<List<TooltipText.Segment>> source : List.of(primary, extra)) {
+            boolean inSlotSection = false;
             for (List<TooltipText.Segment> line : source) {
                 String plain = TooltipText.plain(List.of(line));
-                String key = plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                String trimmed = plain.strip();
                 boolean blank = plain.isBlank();
+                boolean slotHeader = isSlotHeader(trimmed);
+                if (slotHeader) {
+                    inSlotSection = true;
+                } else if (blank) {
+                    inSlotSection = false;
+                }
+                String key = (inSlotSection ? "slot:" : "") + plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
                 boolean breakdown = plain.stripLeading().startsWith("\u22ee");
                 if ((!blank && !breakdown && !seen.add(key)) || (blank && (result.isEmpty() || lastIsBlank(result)))) {
                     continue;
                 }
                 if (result.size() >= MAX_LINES || chars + plain.length() > MAX_CHARS) {
-                    return trimTrailingBlank(result);
+                    return trimTrailingEmptySlotHeaders(trimTrailingBlank(result));
                 }
                 result.add(line);
                 chars += plain.length();
             }
         }
-        return trimTrailingBlank(result);
+        return trimTrailingEmptySlotHeaders(trimTrailingBlank(result));
     }
 
     public static List<List<TooltipText.Segment>> mergeWithPreferredDuplicates(
@@ -62,6 +70,31 @@ public final class TooltipMerge {
 
     private static String key(String plain) {
         return plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+    }
+
+    private static boolean isSlotHeader(String trimmed) {
+        String lower = trimmed.toLowerCase(Locale.ROOT);
+        return lower.equals("when in main hand:")
+            || lower.equals("when in off hand:")
+            || lower.equals("when on head:")
+            || lower.equals("when on body:")
+            || lower.equals("when on legs:")
+            || lower.equals("when on feet:")
+            || lower.equals("when worn:")
+            || lower.equals("when equipped:");
+    }
+
+    private static List<List<TooltipText.Segment>> trimTrailingEmptySlotHeaders(List<List<TooltipText.Segment>> lines) {
+        List<List<TooltipText.Segment>> copy = new ArrayList<>(lines);
+        while (!copy.isEmpty()) {
+            String last = TooltipText.plain(List.of(copy.get(copy.size() - 1))).strip();
+            if (last.isBlank() || isSlotHeader(last)) {
+                copy.remove(copy.size() - 1);
+            } else {
+                break;
+            }
+        }
+        return copy;
     }
 
     private static List<List<TooltipText.Segment>> trimTrailingBlank(List<List<TooltipText.Segment>> lines) {
