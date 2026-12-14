@@ -372,9 +372,54 @@ final class NativeChat {
     }
 
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
+        java.util.Map<String, Object> merged = new java.util.LinkedHashMap<>();
+        int[] budget = new int[] {512};
         net.minecraft.world.item.component.CustomData data = stack.get(net.minecraft.core.component.DataComponents.CUSTOM_DATA);
-        return data == null ? List.of()
-            : com.spunky.chromabridge.DeepItemData.lines(dataValue(data.copyTag(), 0, new int[] {512}));
+        if (data != null) {
+            Object parsed = dataValue(data.copyTag(), 0, budget);
+            if (parsed instanceof java.util.Map<?, ?> map) {
+                for (var entry : map.entrySet()) {
+                    merged.put(String.valueOf(entry.getKey()), entry.getValue());
+                }
+            }
+        }
+        try {
+            for (var entry : stack.getComponentsPatch().entrySet()) {
+                if (budget[0] <= 0) {
+                    break;
+                }
+                if (entry.getValue().isEmpty()) {
+                    continue;
+                }
+                net.minecraft.core.component.DataComponentType<?> type = entry.getKey();
+                net.minecraft.resources.ResourceLocation id = net.minecraft.core.registries.BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(type);
+                if (id == null || "minecraft".equals(id.getNamespace()) || "apotheosis".equals(id.getNamespace())) {
+                    continue;
+                }
+                Object value = encodeComponentValue(type, entry.getValue().get(), budget);
+                if (value != null && value != com.spunky.chromabridge.DeepItemData.Blob.INSTANCE) {
+                    merged.put(id.toString(), value);
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        return merged.isEmpty() ? List.of() : com.spunky.chromabridge.DeepItemData.lines(merged);
+    }
+
+    @SuppressWarnings({"unchecked", "rawtypes"})
+    private static Object encodeComponentValue(net.minecraft.core.component.DataComponentType type, Object value, int[] budget) {
+        try {
+            com.mojang.serialization.Codec codec = type.codec();
+            if (codec != null) {
+                var encoded = codec.encodeStart(net.minecraft.nbt.NbtOps.INSTANCE, value);
+                if (encoded.result().isPresent()) {
+                    return dataValue((net.minecraft.nbt.Tag) encoded.result().get(), 0, budget);
+                }
+            }
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        String text = String.valueOf(value);
+        return text.length() <= 240 ? text : com.spunky.chromabridge.DeepItemData.Blob.INSTANCE;
     }
 
     private static Object dataValue(net.minecraft.nbt.Tag tag, int depth, int[] budget) {
