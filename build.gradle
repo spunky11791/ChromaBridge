@@ -18,7 +18,8 @@ gradle.projectsEvaluated {
         project(':forge:1.20.1'),
         project(':neoforge:1.21.1'),
         project(':fabric:1.20.1'),
-        project(':fabric:1.21.1')
+        project(':fabric:1.21.1'),
+        project(':fabric:26.4')
     ]
     def delegates = targetProjects.collect { it.tasks.named('delegateBuild').get() }
     def excludeChildTests = gradle.startParameter.excludedTaskNames.contains('test')
@@ -45,7 +46,7 @@ gradle.projectsEvaluated {
 
 tasks.named('build') {
     dependsOn ':common:test', ':common:jar', ':forge:1.18.2:build', ':forge:1.20.1:build',
-        ':neoforge:1.21.1:build', ':fabric:1.20.1:build', ':fabric:1.21.1:build'
+        ':neoforge:1.21.1:build', ':fabric:1.20.1:build', ':fabric:1.21.1:build', ':fabric:26.4:build'
 }
 
 tasks.register('verifyMatrix') {

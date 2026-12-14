@@ -1,0 +1,33 @@
+plugins {
+    id 'base'
+}
+
+def configureJava25 = { Exec task ->
+    def java25 = file('/usr/lib/jvm/java-25-openjdk')
+    if (java25.isDirectory()) {
+        task.environment('JAVA_HOME', java25.absolutePath)
+    }
+}
+
+def delegateBuild = tasks.register('delegateBuild', Exec) {
+    workingDir projectDir
+    configureJava25(delegate)
+    def arguments = ['bash', 'gradlew', 'build']
+    if (System.getenv('CHROMABRIDGE_EXCLUDE_TESTS') == 'true') {
+        arguments.addAll(['-x', 'test'])
+    }
+    commandLine arguments
+}
+tasks.named('build') { dependsOn delegateBuild }
+
+tasks.register('test', Exec) {
+    workingDir projectDir
+    configureJava25(delegate)
+    commandLine 'bash', 'gradlew', 'test'
+}
+
+tasks.register('runGameTestServer', Exec) {
+    workingDir projectDir
+    configureJava25(delegate)
+    commandLine 'bash', 'gradlew', 'runGameTestServer'
+}

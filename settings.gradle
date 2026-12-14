@@ -6,13 +6,15 @@ include 'forge:1.20.1'
 include 'neoforge:1.21.1'
 include 'fabric:1.20.1'
 include 'fabric:1.21.1'
+include 'fabric:26.4'
 
 [
     ':forge:1.18.2': 'forge/1.18.2',
     ':forge:1.20.1': 'forge/1.20.1',
     ':neoforge:1.21.1': 'neoforge/1.21.1',
     ':fabric:1.20.1': 'fabric/1.20.1',
-    ':fabric:1.21.1': 'fabric/1.21.1'
+    ':fabric:1.21.1': 'fabric/1.21.1',
+    ':fabric:26.4': 'fabric/26.4'
 ].each { path, directory ->
     project(path).projectDir = file(directory)
     project(path).buildFileName = 'orchestrator.gradle'

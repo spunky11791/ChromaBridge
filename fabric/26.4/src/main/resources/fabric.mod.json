@@ -1,0 +1,23 @@
+{
+  "schemaVersion": 1,
+  "id": "chromabridge",
+  "version": "${version}",
+  "name": "ChromaBridge",
+  "description": "A server-side Discord bridge with ANSI item cards.",
+  "license": "MIT",
+  "environment": "server",
+  "icon": "assets/chromabridge/icon.png",
+  "entrypoints": {
+    "main": [
+      "com.spunky.chromabridge.fabric.ChromaBridgeFabric"
+    ],
+    "fabric-gametest": [
+      "com.spunky.chromabridge.fabric.ChromaBridgeGameTests"
+    ]
+  },
+  "depends": {
+    "fabricloader": ">=0.20.1",
+    "minecraft": "~26.4",
+    "java": ">=25"
+  }
+}
