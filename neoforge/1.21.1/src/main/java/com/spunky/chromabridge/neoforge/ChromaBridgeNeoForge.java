@@ -342,8 +342,8 @@ public final class ChromaBridgeNeoForge {
     }
 
     private static void appendHelpLine(MutableComponent message, String command, String description) {
-        message.append(Component.literal("\n" + command).withStyle(ChatFormatting.AQUA));
-        message.append(Component.literal(" - " + description).withStyle(ChatFormatting.WHITE));
+        message.append(Component.literal("\n" + command).withStyle(ChatFormatting.WHITE));
+        message.append(Component.literal(" - " + description).withStyle(ChatFormatting.AQUA));
     }
 
     private int showStatus(CommandSourceStack source) {
