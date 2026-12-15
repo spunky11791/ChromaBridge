@@ -31,5 +31,6 @@ final class PublicChatFilterTest {
         assertFalse(PublicChatFilter.isPublicChat(null, "[Guild] Officer: raid at 8", "raid at 8"));
         assertFalse(PublicChatFilter.isPublicChat(null, "[Staff] Admin: check player", "check player"));
         assertFalse(PublicChatFilter.isPublicChat(null, "[Whisper] RomikMEGA -> toner250z27: yo", "yo"));
+        assertFalse(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky11791 @test> oh man it really still sends to discord?", "oh man it really still sends to discord?"));
     }
 }

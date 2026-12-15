@@ -85,7 +85,7 @@ public final class ChromaBridgeNeoForge {
         }
         try {
             List<ItemCard> cards = NativeChat.linkedItemCards(decoratedMessage, player);
-            if (CHAT_ITEM_HOOK_LOGS.getAndIncrement() < 10) {
+            if (bridge.runtime.config().debugItemCards()) {
                 LOGGER.log(System.Logger.Level.INFO, "Player chat item-link hook ran: player={0}, linkedCards={1}",
                     player.getGameProfile().getName(), cards.size());
             }

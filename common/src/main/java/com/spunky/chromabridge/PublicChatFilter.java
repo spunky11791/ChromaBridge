@@ -52,6 +52,10 @@ public final class PublicChatFilter {
                     return false;
                 }
             }
+            // FTB Teams toggled party chat formats sender as "<Player @PartyName>"
+            if (lowerHeader.matches(".*<[^>]+\s+@[^>]+>.*")) {
+                return false;
+            }
         }
         return true;
     }
