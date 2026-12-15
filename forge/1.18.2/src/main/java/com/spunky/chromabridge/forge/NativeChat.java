@@ -91,10 +91,39 @@ final class NativeChat {
     }
 
     static List<ItemCard> cards(Component chat, String rawText, Player player) {
+        Component body = messageBody(chat, rawText);
         List<ItemCard> linked = new ArrayList<>();
         List<ItemCard> textCards = new ArrayList<>();
-        walk(chat, player, linked, textCards);
-        return ItemLinkResolver.resolve(linked, texts(chat, rawText), candidates(player), textCards);
+        walk(body, player, linked, textCards);
+        return ItemLinkResolver.resolve(linked, texts(body, rawText), candidates(player), textCards);
+    }
+
+    private static Component messageBody(Component chat, String rawText) {
+        if (chat instanceof net.minecraft.network.chat.TranslatableComponent tc
+            && tc.getKey().startsWith("chat.type.")
+            && tc.getArgs().length >= 2
+            && tc.getArgs()[1] instanceof Component bodyComponent) {
+            return bodyComponent;
+        }
+        if (chat != null && rawText != null && !rawText.isEmpty() && !chat.getSiblings().isEmpty()) {
+            String full = chat.getString();
+            int bodyStart = full.lastIndexOf(rawText);
+            if (bodyStart > 0) {
+                net.minecraft.network.chat.TextComponent bodyOnly = new net.minecraft.network.chat.TextComponent("");
+                int cursor = chat.getContents().length();
+                for (Component sibling : chat.getSiblings()) {
+                    String sibText = sibling.getString();
+                    if (cursor + sibText.length() > bodyStart) {
+                        bodyOnly.append(sibling);
+                    }
+                    cursor += sibText.length();
+                }
+                if (!bodyOnly.getSiblings().isEmpty()) {
+                    return bodyOnly;
+                }
+            }
+        }
+        return chat;
     }
 
     static String locale(net.minecraft.server.level.ServerPlayer player, String fallback) {
