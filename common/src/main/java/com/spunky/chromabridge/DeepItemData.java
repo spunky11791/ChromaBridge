@@ -269,7 +269,16 @@ public final class DeepItemData {
         "sophisticatedstorage:counts_visible",
         "sophisticatedstorage:fill_levels_visible",
         "sophisticatedstorage:flat_top",
-        "sophisticatedstorage:remaining_parts"
+        "sophisticatedstorage:remaining_parts",
+        "clothColor",
+        "borderColor",
+        "openTabId",
+        "sortBy",
+        "contentsUuid",
+        "columnsTaken",
+        "renderInfo",
+        "lootTableName",
+        "lootPercentage"
     );
 
     @SuppressWarnings("unchecked")
@@ -303,20 +312,30 @@ public final class DeepItemData {
                 formatMekData(data, itemId, lines);
                 return true;
             }
+            if ("modularrouters".equals(componentId)) {
+                formatModularRouters(data, lines);
+                return true;
+            }
+        }
+        if (("Energy".equals(componentId) || "energy".equals(componentId))
+            && (itemId.startsWith("refinedstorage:") || itemId.startsWith("powah:"))) {
+            return true;
         }
         return tryFormatSophisticatedScalar(componentId, value, lines);
     }
 
     private static boolean tryFormatSophisticatedScalar(
         String componentId, Object value, List<List<TooltipText.Segment>> lines) {
-        if ("sophisticatedcore:number_of_inventory_slots".equals(componentId)) {
+        if ("sophisticatedcore:number_of_inventory_slots".equals(componentId)
+            || "inventorySlots".equals(componentId)) {
             int slots = intValue(value, 0);
             if (slots > 0 && lines.size() < MAX_LINES) {
                 lines.add(line(0, "Inventory Slots: ", Integer.toString(slots)));
             }
             return true;
         }
-        if ("sophisticatedcore:number_of_upgrade_slots".equals(componentId)) {
+        if ("sophisticatedcore:number_of_upgrade_slots".equals(componentId)
+            || "upgradeSlots".equals(componentId)) {
             int slots = intValue(value, 0);
             if (slots > 0 && lines.size() < MAX_LINES) {
                 lines.add(line(0, "Upgrade Slots: ", Integer.toString(slots)));
@@ -611,7 +630,50 @@ public final class DeepItemData {
     }
 
     @SuppressWarnings("unchecked")
+    private static void formatModularRouters(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        List<String[]> rows = new ArrayList<>();
+        String direction = stringValue(data.get("Direction")).strip();
+        if (!direction.isEmpty() && !"NONE".equalsIgnoreCase(direction)) {
+            rows.add(new String[] {"Direction: ", humanize(direction)});
+        }
+        String redstone = stringValue(data.get("RedstoneMode")).strip();
+        if (!redstone.isEmpty()) {
+            rows.add(new String[] {"Redstone: ", humanize(redstone)});
+        }
+        String termination = stringValue(data.get("Termination")).strip();
+        if (!termination.isEmpty() && !"NONE".equalsIgnoreCase(termination)) {
+            rows.add(new String[] {"Termination: ", humanize(termination)});
+        }
+        int regulator = intValue(data.get("RegulatorAmount"), 0);
+        if (regulator > 0) {
+            rows.add(new String[] {"Regulator: ", Integer.toString(regulator)});
+        }
+        if (booleanValue(data.get("MatchAll"))) {
+            rows.add(new String[] {"Match All: ", "Yes"});
+        }
+        if (data.get("Augments") instanceof List<?> augments && !augments.isEmpty()) {
+            rows.add(new String[] {"Augments: ", Integer.toString(augments.size())});
+        }
+        if (data.get("ModuleFilter") instanceof Map<?, ?> filter
+            && filter.get("Items") instanceof List<?> items && !items.isEmpty()) {
+            rows.add(new String[] {"Filter Items: ", Integer.toString(items.size())});
+        }
+        if (rows.isEmpty()) {
+            return;
+        }
+        lines.add(line(0, "Module Settings:", null));
+        for (String[] row : rows) {
+            if (lines.size() >= MAX_LINES) {
+                return;
+            }
+            lines.add(line(1, row[0], row[1]));
+        }
+    }
+
+    @SuppressWarnings("unchecked")
     private static void formatMekData(Map<String, Object> data, String itemId, List<List<TooltipText.Segment>> lines) {
+        boolean nativeCoversEnergy = hasServerSafeMekanismEnergyTooltip(itemId);
+        boolean nativeCoversGas = hasServerSafeMekanismGasTooltip(itemId);
         double totalJoules = 0.0;
         if (data.get("EnergyContainers") instanceof List<?> containers) {
             for (Object item : containers) {
@@ -621,14 +683,30 @@ public final class DeepItemData {
             }
         }
         Double capacityFe = mekanismCapacityFe(itemId);
-        if ((totalJoules > 0.0 || capacityFe != null) && lines.size() < MAX_LINES) {
+        if (!nativeCoversEnergy && (totalJoules > 0.0 || capacityFe != null) && lines.size() < MAX_LINES) {
             addMekanismEnergyLines(totalJoules / 2.5, capacityFe, lines);
         }
-        formatMekTanks(data.get("GasTanks"), "Gas", "gasName", "amount", lines);
+        if (!nativeCoversGas) {
+            formatMekTanks(data.get("GasTanks"), "Gas", "gasName", "amount", lines);
+        }
         formatMekTanks(data.get("InfusionTanks"), "Infusion", "infuseTypeName", "amount", lines);
         formatMekTanks(data.get("PigmentTanks"), "Pigment", "pigmentName", "amount", lines);
         formatMekTanks(data.get("SlurryTanks"), "Slurry", "slurryName", "amount", lines);
         formatMekTanks(data.get("FluidTanks"), "Fluid", "FluidName", "Amount", lines);
+        if (data.get("modules") instanceof Map<?, ?> modules && !modules.isEmpty() && lines.size() < MAX_LINES) {
+            List<String> installed = new ArrayList<>();
+            for (Map.Entry<?, ?> modEntry : modules.entrySet()) {
+                String modName = humanize(String.valueOf(modEntry.getKey()));
+                if (modName.isEmpty()) {
+                    continue;
+                }
+                int count = modEntry.getValue() instanceof Map<?, ?> modMap ? intValue(modMap.get("amount"), 1) : 1;
+                installed.add(count > 1 ? modName + " x" + count : modName);
+            }
+            if (!installed.isEmpty()) {
+                lines.add(line(0, "Modules: ", String.join(", ", installed)));
+            }
+        }
         if (data.get("upgrades") instanceof List<?> upgrades && !upgrades.isEmpty() && lines.size() < MAX_LINES) {
             List<String> parts = new ArrayList<>();
             for (Object item : upgrades) {
@@ -671,13 +749,38 @@ public final class DeepItemData {
                 ));
             }
         }
-        if (lines.size() < MAX_LINES) {
+        if (hasMekanismInventory(data, itemId) && lines.size() < MAX_LINES) {
             boolean hasItems = data.get("Items") instanceof List<?> items && !items.isEmpty();
             lines.add(List.of(
                 new TooltipText.Segment("Inventory: ", 0x55AAFF),
                 new TooltipText.Segment(hasItems ? "yes" : "no", LABEL_RGB)
             ));
         }
+    }
+
+    private static boolean hasServerSafeMekanismEnergyTooltip(String itemId) {
+        return "mekanism:atomic_disassembler".equals(itemId)
+            || "mekanism:electric_bow".equals(itemId)
+            || "mekanism:flamethrower".equals(itemId);
+    }
+
+    private static boolean hasServerSafeMekanismGasTooltip(String itemId) {
+        return "mekanism:jetpack".equals(itemId)
+            || "mekanism:jetpack_armored".equals(itemId)
+            || "mekanism:scuba_tank".equals(itemId)
+            || "mekanism:flamethrower".equals(itemId);
+    }
+
+    private static boolean hasMekanismInventory(Map<String, Object> data, String itemId) {
+        if (data.containsKey("Items")) {
+            return true;
+        }
+        return itemId != null && (itemId.endsWith("_energy_cube")
+            || itemId.endsWith("_fluid_tank")
+            || itemId.endsWith("_chemical_tank")
+            || "mekanism:robit".equals(itemId)
+            || "mekanism:personal_chest".equals(itemId)
+            || "mekanism:personal_barrel".equals(itemId));
     }
 
     private static void formatMekTanks(

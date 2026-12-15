@@ -1121,4 +1121,68 @@ final class CommonCoreTest {
             "Packed: Yes"
         ), backpackLines);
     }
+
+    @Test
+    void deepItemDataFormatsLegacyNbtTechAndStorageItemsWithoutDuplicates() {
+        java.util.Map<String, Object> disassemblerMek = new java.util.LinkedHashMap<>();
+        disassemblerMek.put("EnergyContainers", List.of(java.util.Map.of("stored", 2500000.0)));
+        List<String> disassemblerLines = DeepItemData.lines(
+            java.util.Map.of("mekData", disassemblerMek), "mekanism:atomic_disassembler").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(), disassemblerLines);
+
+        java.util.Map<String, Object> mekaSuitMek = new java.util.LinkedHashMap<>();
+        mekaSuitMek.put("EnergyContainers", List.of(java.util.Map.of("stored", 4000000.0)));
+        mekaSuitMek.put("modules", java.util.Map.of("mekanism:energy_unit", java.util.Map.of("amount", 4)));
+        List<String> mekaSuitLines = DeepItemData.lines(
+            java.util.Map.of("mekData", mekaSuitMek), "mekanism:mekasuit_bodyarmor").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Stored energy: 1.60 MFE",
+            "Modules: Energy Unit x4"
+        ), mekaSuitLines);
+
+        java.util.Map<String, Object> legacyBackpack = new java.util.LinkedHashMap<>();
+        legacyBackpack.put("inventorySlots", 54);
+        legacyBackpack.put("upgradeSlots", 3);
+        legacyBackpack.put("clothColor", 13394234);
+        legacyBackpack.put("borderColor", 6434330);
+        legacyBackpack.put("openTabId", 1);
+        legacyBackpack.put("sortBy", "name");
+        legacyBackpack.put("contentsUuid", "12345678-1234-5678-9abc-def012345678");
+        legacyBackpack.put("columnsTaken", 9);
+        List<String> legacyBackpackLines = DeepItemData.lines(legacyBackpack, "sophisticatedbackpacks:diamond_backpack")
+            .stream().map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Inventory Slots: 54",
+            "Upgrade Slots: 3"
+        ), legacyBackpackLines);
+
+        java.util.Map<String, Object> routerModule = new java.util.LinkedHashMap<>();
+        routerModule.put("Direction", "NORTH");
+        routerModule.put("RedstoneMode", "HIGH");
+        routerModule.put("Termination", "RAN");
+        routerModule.put("RegulatorAmount", 16);
+        routerModule.put("MatchAll", true);
+        routerModule.put("RoundRobinCounter", 42);
+        routerModule.put("Augments", List.of(java.util.Map.of("id", "modularrouters:speed_augment")));
+        routerModule.put("ModuleFilter", java.util.Map.of("Items", List.of(java.util.Map.of("id", "minecraft:diamond"))));
+        List<String> routerLines = DeepItemData.lines(
+            java.util.Map.of("modularrouters", routerModule), "modularrouters:sender_module_1").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(
+            "Module Settings:",
+            "  Direction: NORTH",
+            "  Redstone: HIGH",
+            "  Termination: RAN",
+            "  Regulator: 16",
+            "  Match All: Yes",
+            "  Augments: 1",
+            "  Filter Items: 1"
+        ), routerLines);
+
+        List<String> rsLines = DeepItemData.lines(java.util.Map.of("Energy", 50000), "refinedstorage:wireless_grid")
+            .stream().map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of(), rsLines);
+    }
 }
