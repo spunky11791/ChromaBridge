@@ -673,19 +673,19 @@ public final class DeepItemData {
             String capText = Double.isInfinite(capacityFe) ? "Infinite" : formatMekanismEnergy(capacityFe);
             String storedText = Double.isInfinite(capacityFe) ? "Infinite" : formatMekanismEnergy(storedFe);
             lines.add(List.of(
-                new TooltipText.Segment("Stored energy: ", LABEL_RGB),
-                new TooltipText.Segment(storedText + "/" + capText, 0x55FF55)
+                new TooltipText.Segment("Stored energy: ", 0x55FF55),
+                new TooltipText.Segment(storedText + "/" + capText, LABEL_RGB)
             ));
             if (lines.size() < MAX_LINES) {
                 lines.add(List.of(
-                    new TooltipText.Segment("Capacity: ", LABEL_RGB),
-                    new TooltipText.Segment(capText, 0x55FF55)
+                    new TooltipText.Segment("Capacity: ", 0x55AAFF),
+                    new TooltipText.Segment(capText, LABEL_RGB)
                 ));
             }
         } else {
             lines.add(List.of(
-                new TooltipText.Segment("Stored energy: ", LABEL_RGB),
-                new TooltipText.Segment(formatMekanismEnergy(storedFe), 0x55FF55)
+                new TooltipText.Segment("Stored energy: ", 0x55FF55),
+                new TooltipText.Segment(formatMekanismEnergy(storedFe), LABEL_RGB)
             ));
         }
     }
