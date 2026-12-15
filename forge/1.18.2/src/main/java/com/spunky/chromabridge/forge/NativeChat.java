@@ -552,9 +552,10 @@ final class NativeChat {
     }
 
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
+        String itemId = String.valueOf(Registry.ITEM.getKey(stack.getItem()));
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        return tag == null ? List.of()
-            : com.spunky.chromabridge.DeepItemData.lines(dataValue(tag, 0, new int[] {512}));
+        return com.spunky.chromabridge.DeepItemData.lines(
+            tag == null ? null : dataValue(tag, 0, new int[] {512}), itemId);
     }
 
     private static Object dataValue(net.minecraft.nbt.Tag tag, int depth, int[] budget) {

@@ -34,17 +34,29 @@ public final class DeepItemData {
     private DeepItemData() {
     }
 
-    @SuppressWarnings("unchecked")
     public static List<List<TooltipText.Segment>> lines(Object root) {
+        return lines(root, "");
+    }
+
+    @SuppressWarnings("unchecked")
+    public static List<List<TooltipText.Segment>> lines(Object root, String itemId) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        boolean hasMekData = false;
         if (root instanceof Map<?, ?> map) {
-            walk((Map<String, Object>) map, 0, lines);
+            hasMekData = map.containsKey("mekData");
+            walk((Map<String, Object>) map, 0, itemId == null ? "" : itemId, lines);
+        }
+        if (!hasMekData) {
+            Double capacityFe = mekanismCapacityFe(itemId);
+            if (capacityFe != null && lines.size() < MAX_LINES) {
+                addMekanismEnergyLines(0.0, capacityFe, lines);
+            }
         }
         return lines;
     }
 
     @SuppressWarnings("unchecked")
-    private static void walk(Map<String, Object> map, int depth, List<List<TooltipText.Segment>> lines) {
+    private static void walk(Map<String, Object> map, int depth, String itemId, List<List<TooltipText.Segment>> lines) {
         for (Map.Entry<String, Object> entry : map.entrySet()) {
             if (lines.size() >= MAX_LINES) {
                 return;
@@ -54,7 +66,7 @@ public final class DeepItemData {
                 continue;
             }
             Object value = entry.getValue();
-            if (depth == 0 && tryFormatModComponent(key, value, lines)) {
+            if (depth == 0 && tryFormatModComponent(key, value, itemId, lines)) {
                 continue;
             }
             String label = humanize(key);
@@ -64,7 +76,7 @@ public final class DeepItemData {
                 }
                 int before = lines.size();
                 lines.add(line(depth, label + ":", null));
-                walk((Map<String, Object>) nested, depth + 1, lines);
+                walk((Map<String, Object>) nested, depth + 1, "", lines);
                 if (lines.size() == before + 1) {
                     lines.remove(before);
                 }
@@ -114,7 +126,7 @@ public final class DeepItemData {
             }
             if (element instanceof Map<?, ?> nested) {
                 int mark = lines.size();
-                walk((Map<String, Object>) nested, depth + 1, lines);
+                walk((Map<String, Object>) nested, depth + 1, "", lines);
                 if (lines.size() == mark) {
                     continue;
                 }
@@ -262,7 +274,7 @@ public final class DeepItemData {
 
     @SuppressWarnings("unchecked")
     private static boolean tryFormatModComponent(
-        String componentId, Object value, List<List<TooltipText.Segment>> lines) {
+        String componentId, Object value, String itemId, List<List<TooltipText.Segment>> lines) {
         if (SUPPRESSED_MOD_COMPONENTS.contains(componentId)) {
             return true;
         }
@@ -288,7 +300,7 @@ public final class DeepItemData {
                 return true;
             }
             if ("mekData".equals(componentId)) {
-                formatMekData(data, lines);
+                formatMekData(data, itemId, lines);
                 return true;
             }
         }
@@ -599,21 +611,20 @@ public final class DeepItemData {
     }
 
     @SuppressWarnings("unchecked")
-    private static void formatMekData(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+    private static void formatMekData(Map<String, Object> data, String itemId, List<List<TooltipText.Segment>> lines) {
         double totalJoules = 0.0;
-        if (data.get("EnergyContainers") instanceof List<?> containers) {
-            for (Object item : containers) {
+        boolean hasEnergyContainers = data.get("EnergyContainers") instanceof List<?>;
+        if (hasEnergyContainers) {
+            for (Object item : (List<?>) data.get("EnergyContainers")) {
                 if (item instanceof Map<?, ?> container) {
                     totalJoules += numericDouble(container.get("stored"));
                 }
             }
         }
-        if (totalJoules > 0.0 && lines.size() < MAX_LINES) {
+        Double capacityFe = mekanismCapacityFe(itemId);
+        if ((totalJoules > 0.0 || capacityFe != null) && lines.size() < MAX_LINES) {
             double fe = totalJoules / 2.5;
-            lines.add(List.of(
-                new TooltipText.Segment("Stored energy: ", LABEL_RGB),
-                new TooltipText.Segment(formatMekanismEnergy(fe), 0x55FF55)
-            ));
+            addMekanismEnergyLines(fe, capacityFe, lines);
         }
         formatMekTanks(data.get("GasTanks"), "Gas", "gasName", "amount", lines);
         formatMekTanks(data.get("InfusionTanks"), "Infusion", "infuseTypeName", "amount", lines);
@@ -654,6 +665,43 @@ public final class DeepItemData {
                 }
             }
         }
+    }
+
+    private static void addMekanismEnergyLines(
+        double storedFe, Double capacityFe, List<List<TooltipText.Segment>> lines) {
+        if (capacityFe != null) {
+            String capText = Double.isInfinite(capacityFe) ? "Infinite" : formatMekanismEnergy(capacityFe);
+            String storedText = Double.isInfinite(capacityFe) ? "Infinite" : formatMekanismEnergy(storedFe);
+            lines.add(List.of(
+                new TooltipText.Segment("Stored energy: ", LABEL_RGB),
+                new TooltipText.Segment(storedText + "/" + capText, 0x55FF55)
+            ));
+            if (lines.size() < MAX_LINES) {
+                lines.add(List.of(
+                    new TooltipText.Segment("Capacity: ", LABEL_RGB),
+                    new TooltipText.Segment(capText, 0x55FF55)
+                ));
+            }
+        } else {
+            lines.add(List.of(
+                new TooltipText.Segment("Stored energy: ", LABEL_RGB),
+                new TooltipText.Segment(formatMekanismEnergy(storedFe), 0x55FF55)
+            ));
+        }
+    }
+
+    private static Double mekanismCapacityFe(String itemId) {
+        if (itemId == null || !itemId.startsWith("mekanism:")) {
+            return null;
+        }
+        return switch (itemId) {
+            case "mekanism:basic_energy_cube" -> 1_600_000.0;
+            case "mekanism:advanced_energy_cube" -> 6_400_000.0;
+            case "mekanism:elite_energy_cube" -> 25_600_000.0;
+            case "mekanism:ultimate_energy_cube" -> 102_400_000.0;
+            case "mekanism:creative_energy_cube" -> Double.POSITIVE_INFINITY;
+            default -> null;
+        };
     }
 
     private static String formatMekanismEnergy(double fe) {
