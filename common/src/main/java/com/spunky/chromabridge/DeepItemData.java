@@ -287,6 +287,10 @@ public final class DeepItemData {
                 formatSilentGearProperties(data, lines);
                 return true;
             }
+            if ("mekData".equals(componentId)) {
+                formatMekData(data, lines);
+                return true;
+            }
         }
         return tryFormatSophisticatedScalar(componentId, value, lines);
     }
@@ -592,6 +596,91 @@ public final class DeepItemData {
 
     private static boolean booleanValue(Object value) {
         return value instanceof Boolean flag && flag;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void formatMekData(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        double totalJoules = 0.0;
+        if (data.get("EnergyContainers") instanceof List<?> containers) {
+            for (Object item : containers) {
+                if (item instanceof Map<?, ?> container) {
+                    totalJoules += numericDouble(container.get("stored"));
+                }
+            }
+        }
+        if (totalJoules > 0.0 && lines.size() < MAX_LINES) {
+            double fe = totalJoules / 2.5;
+            lines.add(List.of(
+                new TooltipText.Segment("Stored energy: ", LABEL_RGB),
+                new TooltipText.Segment(formatMekanismEnergy(fe), 0x55FF55)
+            ));
+        }
+        formatMekTanks(data.get("GasTanks"), "Gas", "gasName", "amount", lines);
+        formatMekTanks(data.get("InfusionTanks"), "Infusion", "infuseTypeName", "amount", lines);
+        formatMekTanks(data.get("PigmentTanks"), "Pigment", "pigmentName", "amount", lines);
+        formatMekTanks(data.get("SlurryTanks"), "Slurry", "slurryName", "amount", lines);
+        formatMekTanks(data.get("FluidTanks"), "Fluid", "FluidName", "Amount", lines);
+        if (data.get("upgrades") instanceof List<?> upgrades && !upgrades.isEmpty() && lines.size() < MAX_LINES) {
+            List<String> parts = new ArrayList<>();
+            for (Object item : upgrades) {
+                if (item instanceof Map<?, ?> upg) {
+                    String type = humanize(stringValue(upg.get("type")));
+                    int count = intValue(upg.get("amount"), 0);
+                    if (!type.isEmpty() && count > 0) {
+                        parts.add(type + " x" + count);
+                    }
+                }
+            }
+            if (!parts.isEmpty()) {
+                lines.add(line(0, "Upgrades: ", String.join(", ", parts)));
+            }
+        }
+    }
+
+    private static void formatMekTanks(
+        Object rawTanks, String label, String idKey, String amountKey, List<List<TooltipText.Segment>> lines) {
+        if (!(rawTanks instanceof List<?> tanks)) {
+            return;
+        }
+        for (Object item : tanks) {
+            if (lines.size() >= MAX_LINES) {
+                return;
+            }
+            if (item instanceof Map<?, ?> tank && tank.get("stored") instanceof Map<?, ?> stored) {
+                String id = humanize(stringValue(stored.get(idKey)));
+                long amount = (long) numericDouble(stored.get(amountKey));
+                if (!id.isEmpty() && amount > 0) {
+                    lines.add(line(0, label + ": ", id + " (" + String.format(Locale.ROOT, "%,d", amount) + " mB)"));
+                }
+            }
+        }
+    }
+
+    private static String formatMekanismEnergy(double fe) {
+        if (fe >= 1_000_000_000.0) {
+            return String.format(Locale.ROOT, "%.2f GFE", fe / 1_000_000_000.0);
+        }
+        if (fe >= 1_000_000.0) {
+            return String.format(Locale.ROOT, "%.2f MFE", fe / 1_000_000.0);
+        }
+        if (fe >= 1_000.0) {
+            return String.format(Locale.ROOT, "%.2f kFE", fe / 1_000.0);
+        }
+        return String.format(Locale.ROOT, "%.0f FE", fe);
+    }
+
+    private static double numericDouble(Object value) {
+        if (value instanceof Number number) {
+            return number.doubleValue();
+        }
+        if (value instanceof String text && !text.isBlank()) {
+            try {
+                return Double.parseDouble(text.strip());
+            } catch (NumberFormatException ignored) {
+                return 0.0;
+            }
+        }
+        return 0.0;
     }
 
     private static String stringValue(Object value) {
