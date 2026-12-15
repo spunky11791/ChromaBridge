@@ -613,9 +613,8 @@ public final class DeepItemData {
     @SuppressWarnings("unchecked")
     private static void formatMekData(Map<String, Object> data, String itemId, List<List<TooltipText.Segment>> lines) {
         double totalJoules = 0.0;
-        boolean hasEnergyContainers = data.get("EnergyContainers") instanceof List<?>;
-        if (hasEnergyContainers) {
-            for (Object item : (List<?>) data.get("EnergyContainers")) {
+        if (data.get("EnergyContainers") instanceof List<?> containers) {
+            for (Object item : containers) {
                 if (item instanceof Map<?, ?> container) {
                     totalJoules += numericDouble(container.get("stored"));
                 }
@@ -623,8 +622,7 @@ public final class DeepItemData {
         }
         Double capacityFe = mekanismCapacityFe(itemId);
         if ((totalJoules > 0.0 || capacityFe != null) && lines.size() < MAX_LINES) {
-            double fe = totalJoules / 2.5;
-            addMekanismEnergyLines(fe, capacityFe, lines);
+            addMekanismEnergyLines(totalJoules / 2.5, capacityFe, lines);
         }
         formatMekTanks(data.get("GasTanks"), "Gas", "gasName", "amount", lines);
         formatMekTanks(data.get("InfusionTanks"), "Infusion", "infuseTypeName", "amount", lines);
@@ -645,6 +643,40 @@ public final class DeepItemData {
             if (!parts.isEmpty()) {
                 lines.add(line(0, "Upgrades: ", String.join(", ", parts)));
             }
+        }
+        String owner = stringValue(data.get("ownerName")).strip();
+        if (!owner.isEmpty() && lines.size() < MAX_LINES) {
+            lines.add(List.of(
+                new TooltipText.Segment("Owner: ", LABEL_RGB),
+                new TooltipText.Segment(owner, 0x55FF55)
+            ));
+        }
+        if (data.containsKey("securityMode") && lines.size() < MAX_LINES) {
+            int sec = intValue(data.get("securityMode"), -1);
+            String secName = switch (sec) {
+                case 0 -> "Public";
+                case 1 -> "Private";
+                case 2 -> "Trusted";
+                default -> humanize(stringValue(data.get("securityMode")));
+            };
+            int secRgb = switch (sec) {
+                case 1 -> 0xFF5555;
+                case 2 -> 0xFFAA00;
+                default -> 0x55FF55;
+            };
+            if (!secName.isEmpty()) {
+                lines.add(List.of(
+                    new TooltipText.Segment("Security: ", LABEL_RGB),
+                    new TooltipText.Segment(secName, secRgb)
+                ));
+            }
+        }
+        if (lines.size() < MAX_LINES) {
+            boolean hasItems = data.get("Items") instanceof List<?> items && !items.isEmpty();
+            lines.add(List.of(
+                new TooltipText.Segment("Inventory: ", 0x55AAFF),
+                new TooltipText.Segment(hasItems ? "yes" : "no", LABEL_RGB)
+            ));
         }
     }
 
