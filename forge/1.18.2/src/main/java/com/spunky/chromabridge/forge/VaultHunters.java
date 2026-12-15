@@ -299,6 +299,8 @@ final class VaultHunters {
                 Object effect = optionalValue(api.trinketItem().getMethod("getTrinket", ItemStack.class)
                     .invoke(null, stack));
                 addConfiguredEffect(lines, effect, "getTrinketConfig", "Trinket");
+            } else if (isCompanionRelic(item)) {
+                addCompanionRelicLines(stack, lines);
             }
         } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
             System.getLogger("ChromaBridge").log(System.Logger.Level.DEBUG,
@@ -689,6 +691,10 @@ final class VaultHunters {
 
     /** The gear's real Vault Hunters rarity (Scrappy, Common, Rare, Epic, Omega, ...) and its colour. */
     static Result rarity(ItemStack stack) {
+        if (isCompanionRelic(stack.getItem())) {
+            return companionRelicRarity(stack);
+        }
+
         if (isToolItem(stack)) {
             Result titleRarity = titleColorRarity(stack);
             if (titleRarity != null) {
@@ -726,6 +732,74 @@ final class VaultHunters {
             return null;
         }
         return rareResult();
+    }
+
+    private static boolean isCompanionRelic(Item item) {
+        if (item == null) {
+            return false;
+        }
+        try {
+            Class<?> relicClass = Class.forName("iskallia.vault.item.CompanionRelicItem", false,
+                item.getClass().getClassLoader());
+            return relicClass.isInstance(item);
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private static Result companionRelicRarity(ItemStack stack) {
+        try {
+            Class<?> relicClass = Class.forName("iskallia.vault.item.CompanionRelicItem", false,
+                stack.getItem().getClass().getClassLoader());
+            if (Boolean.TRUE.equals(relicClass.getMethod("isAncient", ItemStack.class).invoke(null, stack))) {
+                return new Result("Ancient", 0xFFD700);
+            }
+            if (Boolean.TRUE.equals(relicClass.getMethod("isGreed", ItemStack.class).invoke(null, stack))) {
+                return new Result("Greedy", 0x2ECC71);
+            }
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+        }
+        return new Result("Relic", 0xD9CF43);
+    }
+
+    private static void addCompanionRelicLines(ItemStack stack, List<Component> lines) {
+        try {
+            ClassLoader loader = stack.getItem().getClass().getClassLoader();
+            Class<?> relicClass = Class.forName("iskallia.vault.item.CompanionRelicItem", false, loader);
+            Class<?> registryClass = Class.forName(
+                "iskallia.vault.core.vault.modifier.registry.VaultModifierRegistry", false, loader);
+            Object rawModifiers = relicClass.getMethod("getModifiers", ItemStack.class).invoke(null, stack);
+            if (!(rawModifiers instanceof Iterable<?> modifierIds)) {
+                return;
+            }
+            for (Object id : modifierIds) {
+                if (id == null) {
+                    continue;
+                }
+                Object modifier = optionalValue(registryClass.getMethod("getOpt", id.getClass()).invoke(null, id));
+                if (modifier == null) {
+                    continue;
+                }
+                Object displayName = modifier.getClass().getMethod("getDisplayName").invoke(modifier);
+                Object displayColor = modifier.getClass().getMethod("getDisplayTextColor").invoke(modifier);
+                if (displayName instanceof String name && !name.isBlank()) {
+                    net.minecraft.network.chat.MutableComponent line =
+                        new net.minecraft.network.chat.TextComponent(name);
+                    if (displayColor instanceof TextColor color) {
+                        line = line.withStyle(style -> style.withColor(color));
+                    }
+                    lines.add(line);
+                }
+                Object rawDesc = modifier.getClass().getMethod("getDisplayDescription").invoke(modifier);
+                if (rawDesc instanceof String desc && !desc.isBlank()) {
+                    lines.add(new net.minecraft.network.chat.TextComponent(desc)
+                        .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+                }
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError failure) {
+            System.getLogger("ChromaBridge").log(System.Logger.Level.DEBUG,
+                "Vault companion relic modifiers unavailable");
+        }
     }
 
     private static Result titleColorRarity(ItemStack stack) {
