@@ -1,22 +1,32 @@
-# ChromaBridge Project Guidelines (Mandatory for AI Agents)
+# ChromaBridge Agent Guardrails
 
-## 1. Repository Architecture & Reference Loaders
-ChromaBridge is a multi-loader Minecraft <-> Discord chat & ANSI item-card bridge targeting:
-- `common/` — Shared Discord JDA/gateway runtime, ANSI rendering (`AnsiText`, `PerceptualAnsiColors`, `TooltipText`), item fallback merging (`TooltipMerge`, `DeepItemData`, `ItemRarity`), and chat filtering (`PublicChatFilter`).
-- `forge/1.18.2/` — Reference implementation for **Vault Hunters 3rd Edition** (`the_vault` reflection in `VaultHunters.java` & `ItemInspector.java`, including Vault Gear, Jewels, Charms, Trinkets, Etchings, Card Decks, Companions, and Companion Relics).
-- `neoforge/1.21.1/` — Reference implementation for **modded 1.21.1 (ATM10)** (`ItemInspector.java`, `ChromaBridgeNeoForge.java`, Mixin chat item-card hook).
-- `forge/1.20.1/`, `fabric/1.20.1/`, `fabric/1.21.1/` — Standard modded/vanilla `1.20.1` and `1.21.1` loaders.
-- `fabric/26.4/` — Standalone Minecraft `26.4` Fabric loader (bundles Fabric API via Jar-in-Jar; guards against duplicate native `When `, ` x `, and `Unbreakable` lines).
+## Architecture & Non-Negotiables
+- **Pure Java `common/`:** Never add Minecraft imports or reflection to `common/` (`CommonCoreTest` enforces this).
+- **5-Loader Parity:** Always keep `forge/1.18.2`, `forge/1.20.1`, `neoforge/1.21.1`, `fabric/1.20.1`, and `fabric/1.21.1` in sync.
+- **Color Mapping (`PerceptualAnsiColors`):** Opt-in per loader only. Do NOT apply `PerceptualAnsiColors` to `forge/1.18.2` because Vault Hunters relies on exact custom RGB colors.
+- **Tooltip Merging (`TooltipMerge`):** Preserve `slot:`-scoped deduplication and trailing empty slot-header trimming (`When on Head:`, `When on Body:`, `When on Legs:`, `When on Feet:`).
+- **Attribute Labels:** Preserve `cleanAttributeName` stripping `attribute.name.generic.` / `attribute.name.` / `attribute.` fallback keys.
+- **Raw Item Dumps (`ItemDumpFormatter`):** Keep `/chromabridge itemdump raw` writing full payloads to `logs/chromabridge-itemdump-<item>-<timestamp>.txt`.
+- **Dedicated-Server Safety:** Never call client-only classes (`Screen`, `Minecraft`, `LocalPlayer`) from server tooltip paths; guard unbracketed chat early in `cards(...)`.
 
-## 2. Mandatory Guardrails (Prevent Regressions)
-1. **Never revert or overwrite committed fixes** across `common/`, `forge/`, `neoforge/`, or `fabric/` when adding a new loader or mod integration. Inspect `git log -n 10` and `git status` before editing.
-2. **Treat `forge/1.18.2`, `neoforge/1.21.1`, and `fabric/26.4` as the UI/ANSI parity baselines** when porting to new Minecraft versions (such as `forge/1.16.5` for RAD2).
-3. **Preserve `PublicChatFilter` & canceled-event guards:** Outbound Minecraft -> Discord chat must remain restricted to public chat (`EventPriority.LOWEST` + `event.isCanceled()` on Forge/NeoForge, and `PublicChatFilter.isPublicChat(...)` across all loaders so FTB Teams `<Player @Party>` chat, `[Party]`/`[Team]`/`[Colony]` channels, `/teammsg`, and whispers never leak to Discord).
-4. **Keep debug logs silent by default:** Only emit per-message diagnostic logs when `debug_item_cards = true` in `chromabridge.toml`.
-5. **No parallel `delegateBuild` tasks:** Run `./gradlew :common:test` and build subprojects sequentially (or via a single root `./gradlew build`) because nested `delegateBuild` tasks share `common/build/libs/`.
+## Vault Hunters (`forge/1.18.2`) Rules
+- **Dedicated-Server Vault Reflection (`VaultHunters.java`):** Preserve server-safe reflection for `VaultGearData` (`IMPLICIT`, `PREFIX`, `SUFFIX`, `UNIDENTIFIED`, `VaultLevelItem`, `Soulbound`), `CardDeck` / `CardItem` (`filterCardLines`), `VaultCharm` (`charmReputationDisplay`), `Etching`, `Companion`, `CharmPrefix`, and `Pouch` (`pouchLines`).
+- **Vault Rarity Palette (`ItemRarity.vaultNameForColor`):** Preserve exact `the_vault` RGB mappings (`Scrappy`, `Common`, `Rare`, `Epic`, `Omega`, `Unique`, `Special`, `Chaotic`, `Legendary`) and `toolMaterialResult` tier colors.
+- **Vault NBT Blob Filtering (`DeepItemData`):** Keep `geardata` and internal `the_vault` array/UUID keys suppressed so Vault Gear, Jewels, Cards, and Crystals never dump raw binary blobs.
 
-## 3. Verification Requirement
-Before finishing any code change:
-1. Run `JAVA_HOME=/usr/lib/jvm/java-21-openjdk ./gradlew :common:test` and ensure all JUnit tests pass.
-2. Build the modified loader target(s) (`Java 17` for `1.18.2`/`1.20.1`, `Java 21` for `1.21.1`/`26.4`).
-3. Summarize exact file changes and test results cleanly.
+## ATM10 & Modded `1.21.1` Rules
+- **Non-Vanilla `DataComponents` (`NativeChat.encodeComponentValue`):** Keep non-`minecraft:` / non-`apotheosis:` `DataComponents` encoded via `NbtOps.INSTANCE` into `DeepItemData` across `neoforge/1.21.1` and `fabric/1.21.1`.
+- **Mod-Specific `DeepItemData` Formatters (`tryFormatModComponent`):** Preserve handlers for `irons_spellbooks:spell_container`, `ars_nouveau:*_caster`, `silentgear:construction` / `properties`, and `sophisticated*` components (keeping raw UI/color/container keys suppressed).
+- **Rarity Resolution (`ItemRarity`):** Ignore numeric-only `Rarity: <number>` lines in `fromTooltipLines` (e.g., Silent Gear numeric rarity) and preserve custom hover-name RGB colors when vanilla rarity is `COMMON`.
+- **1.21.1 Attributes & Energy (`NativeChat` / `ItemInspector`):** Always run `stack.forEachModifier(...)` even when `DataComponents.ATTRIBUTE_MODIFIERS` has `showInTooltip = false`, and only append fallback `Capabilities.EnergyStorage.ITEM` (`FE`/`kFE`/`MFE`) if `Stored energy:` is not already present.
+
+## Local Modpack Paths & Verification Rules
+- **ATM10 `mods/` directory:** `/home/spunky117/DiscordIntegration/1.21.1/run-gametest/mods`
+- **Targeted JAR inspection only:** Never scan or bulk-decompile an entire `mods/` folder. Inspect only the specific mod JAR requested using `javap` or `cfr`.
+- **Verification & Git:** Run `./gradlew :common:test` and `./gradlew build` after every code change. Never run `git push` or modify `LICENSE` unless explicitly asked.
+
+## Recent Ground-Truth Additions (`26.4`, `PublicChatFilter`, `CompanionRelicItem`)
+- **`fabric/26.4/`**: Standalone Minecraft `26.4` Fabric loader bundling Fabric API via Jar-in-Jar (`include(...)`). Guard `NativeChat.attributeLines` when native tooltips already contain `"When "` or `" x "` (plus `"Attack Damage"`/`"Attack Speed"`), and guard `NativeChat.unbreakableLines` when native tooltips already contain `"Unbreakable"`.
+- **`PublicChatFilter` (`common/`)**: Outbound Minecraft -> Discord chat must remain restricted to public chat across all loaders (`EventPriority.LOWEST` + `event.isCanceled()` on Forge/NeoForge, and `PublicChatFilter.isPublicChat(...)` blocking `chat.type.team.*`, `commands.message.display.*`, `ftbteams.*`, `[Party]`/`[Team]`/`[Colony]`/`[Guild]`/`[Staff]`/`[Whisper]` headers, and FTB Teams `<Player @PartyName>` toggled party chat).
+- **NeoForge `1.21.1` Logging**: Keep `relayChatItemCards` diagnostic logging gated behind `bridge.runtime.config().debugItemCards()` so console output stays silent by default.
+- **Vault Hunters `CompanionRelicItem` (`forge/1.18.2`)**: `VaultHunters.java` resolves `Ancient` (`0xFFD700`), `Greedy` (`0x2ECC71`), and `Relic` (`0xD9CF43`) rarities and extracts modifier names/colors/descriptions from `VaultModifierRegistry.getOpt(...)`.
