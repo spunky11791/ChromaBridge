@@ -1,0 +1,35 @@
+package com.spunky.chromabridge;
+
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
+
+import org.junit.jupiter.api.Test;
+
+final class PublicChatFilterTest {
+    @Test
+    void allowsStandardPublicChatAndBracketsInBody() {
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> hello everyone", "hello everyone"));
+        assertTrue(PublicChatFilter.isPublicChat(null, "[Player] hey guys", "hey guys"));
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> wanna join my [Party]?", "wanna join my [Party]?"));
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<RomikMEGA> [Soulrender]", "[Soulrender]"));
+    }
+
+    @Test
+    void blocksTeamAndWhisperTranslationKeys() {
+        assertFalse(PublicChatFilter.isPublicChat("chat.type.team.text", "-> [Team] <RomikMEGA> privet", "privet"));
+        assertFalse(PublicChatFilter.isPublicChat("chat.type.team.sent", "-> [Team] <RomikMEGA> privet", "privet"));
+        assertFalse(PublicChatFilter.isPublicChat("commands.message.display.incoming", "RomikMEGA whispers to you: hi", "hi"));
+        assertFalse(PublicChatFilter.isPublicChat("commands.message.display.outgoing", "You whisper to toner250z27: hi", "hi"));
+        assertFalse(PublicChatFilter.isPublicChat("ftbteams.message.party", "[Party] RomikMEGA: hi", "hi"));
+    }
+
+    @Test
+    void blocksModdedPartyTeamColonyAndWhisperHeaders() {
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Party] <RomikMEGA> секрет", "секрет"));
+        assertFalse(PublicChatFilter.isPublicChat("chat.type.text", "[Team] <toner250z27> secret", "secret"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Colony] Mayor: build wall", "build wall"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Guild] Officer: raid at 8", "raid at 8"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Staff] Admin: check player", "check player"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Whisper] RomikMEGA -> toner250z27: yo", "yo"));
+    }
+}

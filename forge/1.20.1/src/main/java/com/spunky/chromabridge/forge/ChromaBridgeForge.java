@@ -48,7 +48,7 @@ public final class ChromaBridgeForge {
             throw new IllegalStateException("Could not load ChromaBridge configuration", exception);
         }
         MinecraftForge.EVENT_BUS.addListener(this::registerCommands);
-        MinecraftForge.EVENT_BUS.addListener(this::onServerChat);
+        MinecraftForge.EVENT_BUS.addListener(net.minecraftforge.eventbus.api.EventPriority.LOWEST, this::onServerChat);
         MinecraftForge.EVENT_BUS.addListener(this::onCommand);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStarted);
         MinecraftForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -146,6 +146,13 @@ public final class ChromaBridgeForge {
     }
 
     private void onServerChat(ServerChatEvent event) {
+        if (event.isCanceled()) {
+            return;
+        }
+        String chatKey = event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc ? tc.getKey() : null;
+        if (!com.spunky.chromabridge.PublicChatFilter.isPublicChat(chatKey, event.getMessage().getString(), event.getRawText())) {
+            return;
+        }
         if (runtime.config().enabled()) {
             ServerPlayer player = event.getPlayer();
             String content = event.getMessage().getString();

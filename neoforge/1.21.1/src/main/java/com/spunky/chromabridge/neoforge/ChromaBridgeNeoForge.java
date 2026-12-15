@@ -65,7 +65,7 @@ public final class ChromaBridgeNeoForge {
         }
         instance = this;
         NeoForge.EVENT_BUS.addListener(this::registerCommands);
-        NeoForge.EVENT_BUS.addListener(this::onServerChat);
+        NeoForge.EVENT_BUS.addListener(net.neoforged.bus.api.EventPriority.LOWEST, this::onServerChat);
         NeoForge.EVENT_BUS.addListener(this::onCommand);
         NeoForge.EVENT_BUS.addListener(this::onServerStarted);
         NeoForge.EVENT_BUS.addListener(this::onServerStopping);
@@ -187,6 +187,13 @@ public final class ChromaBridgeNeoForge {
     }
 
     private void onServerChat(ServerChatEvent event) {
+        if (event.isCanceled()) {
+            return;
+        }
+        String chatKey = event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc ? tc.getKey() : null;
+        if (!com.spunky.chromabridge.PublicChatFilter.isPublicChat(chatKey, event.getMessage().getString(), event.getRawText())) {
+            return;
+        }
         if (runtime.config().enabled()) {
             ServerPlayer player = event.getPlayer();
             String content = event.getRawText();

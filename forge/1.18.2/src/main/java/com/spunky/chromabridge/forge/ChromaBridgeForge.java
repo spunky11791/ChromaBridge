@@ -187,6 +187,13 @@ public final class ChromaBridgeForge {
     }
 
     private void onServerChat(ServerChatEvent event) {
+        if (event.isCanceled()) {
+            return;
+        }
+        String chatKey = event.getComponent() instanceof net.minecraft.network.chat.TranslatableComponent tc ? tc.getKey() : null;
+        if (!com.spunky.chromabridge.PublicChatFilter.isPublicChat(chatKey, event.getComponent().getString(), event.getMessage())) {
+            return;
+        }
         if (runtime.config().enabled()) {
             ServerPlayer player = event.getPlayer();
             String content = event.getMessage();
