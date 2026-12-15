@@ -1185,4 +1185,36 @@ final class CommonCoreTest {
             .stream().map(line -> TooltipText.plain(List.of(line))).toList();
         assertEquals(List.of(), rsLines);
     }
+
+    @Test
+    void deepItemDataFormatsPowahEnergyAndMaxIoWithExactColors() {
+        var batterySegments = DeepItemData.lines(
+            java.util.Map.of("energy_stored_main_energy", 1234567L), "powah:battery_nitro");
+        assertEquals(List.of(
+            "Stored: 1,234,567/2B FE",
+            "Max I/O: 2M FE/t"
+        ), batterySegments.stream().map(line -> TooltipText.plain(List.of(line))).toList());
+        assertEquals(0xAAAAAA, batterySegments.get(0).get(0).rgb());
+        assertEquals(0x555555, batterySegments.get(0).get(1).rgb());
+        assertEquals(0xAAAAAA, batterySegments.get(1).get(0).rgb());
+        assertEquals(0x555555, batterySegments.get(1).get(1).rgb());
+
+        var cellLines = DeepItemData.lines(
+            java.util.Map.of("powah_tile_data", java.util.Map.of("energy_stored_main_energy", 500000L)),
+            "powah:energy_cell_spirited").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of("Stored: 500,000/400M FE", "Max I/O: 400k FE/t"), cellLines);
+
+        var enderCellLines = DeepItemData.lines(null, "powah:ender_cell_blazing").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of("Max I/O: 40k FE/t"), enderCellLines);
+
+        var enderGateLines = DeepItemData.lines(null, "powah:ender_gate_niotic").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of("Max I/O: 50k FE/t"), enderGateLines);
+
+        var reactorLines = DeepItemData.lines(null, "powah:reactor_basic").stream()
+            .map(line -> TooltipText.plain(List.of(line))).toList();
+        assertEquals(List.of("Stored: 0/1M FE", "Max I/O: 4k FE/t"), reactorLines);
+    }
 }

@@ -81,7 +81,7 @@ final class ItemInspector {
         if (vaultItem) {
             lines = styleCompanionLines(lines);
         } else {
-            lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
+            lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack, player));
         }
         if (vaultItem && VaultHunters.isCardDeck(stack)) {
             lines = throughDurabilityReduction(lines);

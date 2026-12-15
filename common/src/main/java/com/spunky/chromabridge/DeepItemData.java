@@ -42,9 +42,11 @@ public final class DeepItemData {
     public static List<List<TooltipText.Segment>> lines(Object root, String itemId) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         boolean hasMekData = false;
+        Map<String, Object> rootMap = null;
         if (root instanceof Map<?, ?> map) {
-            hasMekData = map.containsKey("mekData");
-            walk((Map<String, Object>) map, 0, itemId == null ? "" : itemId, lines);
+            rootMap = (Map<String, Object>) map;
+            hasMekData = rootMap.containsKey("mekData");
+            walk(rootMap, 0, itemId == null ? "" : itemId, lines);
         }
         if (!hasMekData) {
             Double capacityFe = mekanismCapacityFe(itemId);
@@ -52,6 +54,7 @@ public final class DeepItemData {
                 addMekanismEnergyLines(0.0, capacityFe, lines);
             }
         }
+        appendPowahEnergyLines(rootMap, itemId == null ? "" : itemId, lines);
         return lines;
     }
 
@@ -278,7 +281,12 @@ public final class DeepItemData {
         "columnsTaken",
         "renderInfo",
         "lootTableName",
-        "lootPercentage"
+        "lootPercentage",
+        "powah_tile_data",
+        "energy_stored_main_energy",
+        "energy_capacity_main_energy",
+        "energy_max_extract_main_energy",
+        "energy_max_receive_main_energy"
     );
 
     @SuppressWarnings("unchecked")
@@ -868,5 +876,101 @@ public final class DeepItemData {
 
     private static String stringValue(Object value) {
         return value instanceof String text ? text : "";
+    }
+
+    @SuppressWarnings("unchecked")
+    private static void appendPowahEnergyLines(
+        Map<String, Object> root, String itemId, List<List<TooltipText.Segment>> lines) {
+        if (itemId == null || !itemId.startsWith("powah:") || lines.size() >= MAX_LINES) {
+            return;
+        }
+        Map<String, Object> energySource = root;
+        if (root != null && root.get("powah_tile_data") instanceof Map<?, ?> tileData) {
+            energySource = (Map<String, Object>) tileData;
+        }
+        long[] spec = powahSpec(itemId);
+        long stored = energySource != null ? (long) numericDouble(energySource.get("energy_stored_main_energy")) : 0L;
+        long nbtCap = energySource != null ? (long) numericDouble(energySource.get("energy_capacity_main_energy")) : 0L;
+        long nbtMaxIo = energySource != null ? (long) numericDouble(energySource.get("energy_max_extract_main_energy")) : 0L;
+        long capacity = nbtCap > 0L ? nbtCap : (spec != null ? spec[0] : 0L);
+        long maxIo = nbtMaxIo > 0L ? nbtMaxIo : (spec != null ? spec[1] : 0L);
+
+        if (capacity < 0L) {
+            // Creative energy cell
+            lines.add(List.of(
+                new TooltipText.Segment("Stored: ", LABEL_RGB),
+                new TooltipText.Segment("Infinite", 0x555555)
+            ));
+            return;
+        }
+        if ((capacity > 0L || stored > 0L) && lines.size() < MAX_LINES) {
+            String storedStr = String.format(Locale.ROOT, "%,d", stored);
+            String capStr = powahNumFormat(capacity);
+            lines.add(List.of(
+                new TooltipText.Segment("Stored: ", LABEL_RGB),
+                new TooltipText.Segment(storedStr + "/" + capStr + " FE", 0x555555)
+            ));
+        }
+        if (maxIo > 0L && lines.size() < MAX_LINES) {
+            lines.add(List.of(
+                new TooltipText.Segment("Max I/O: ", LABEL_RGB),
+                new TooltipText.Segment(powahNumFormat(maxIo) + " FE/t", 0x555555)
+            ));
+        }
+    }
+
+    private static long[] powahSpec(String itemId) {
+        String path = itemId.substring("powah:".length());
+        if ("energy_cell_creative".equals(path)) {
+            return new long[] {-1L, 0L};
+        }
+        int tierIdx = powahTierIndex(path);
+        if (tierIdx < 0) {
+            return null;
+        }
+        long[] prod = {250L, 1_000L, 2_500L, 10_000L, 25_000L, 100_000L, 500_000L};
+        long p = prod[tierIdx];
+        if (path.startsWith("battery_") || path.startsWith("energy_cell_") || path.startsWith("player_transmitter_")) {
+            return new long[] {p * 4_000L, p * 4L};
+        }
+        if (path.startsWith("ender_cell_")) {
+            return new long[] {0L, p * 4L};
+        }
+        if (path.startsWith("ender_gate_")) {
+            return new long[] {0L, p * 2L};
+        }
+        if (path.startsWith("reactor_")) {
+            return new long[] {p * 1_000L, p * 4L};
+        }
+        return null;
+    }
+
+    private static int powahTierIndex(String path) {
+        if (path.endsWith("_starter")) return 0;
+        if (path.endsWith("_basic")) return 1;
+        if (path.endsWith("_hardened")) return 2;
+        if (path.endsWith("_blazing")) return 3;
+        if (path.endsWith("_niotic")) return 4;
+        if (path.endsWith("_spirited")) return 5;
+        if (path.endsWith("_nitro")) return 6;
+        return -1;
+    }
+
+    private static String powahNumFormat(long value) {
+        if (value < 1_000L) {
+            return Long.toString(value);
+        }
+        long[] thresholds = {1_000_000_000_000L, 1_000_000_000L, 1_000_000L, 1_000L};
+        String[] suffixes = {"T", "B", "M", "k"};
+        for (int i = 0; i < thresholds.length; i++) {
+            if (value >= thresholds[i]) {
+                long scaled = value / (thresholds[i] / 10L);
+                if (scaled < 100L && scaled % 10L != 0L) {
+                    return String.format(Locale.ROOT, "%.1f%s", scaled / 10.0, suffixes[i]);
+                }
+                return (scaled / 10L) + suffixes[i];
+            }
+        }
+        return Long.toString(value);
     }
 }

@@ -92,6 +92,9 @@ final class NativeChat {
 
     static List<ItemCard> cards(Component chat, String rawText, Player player) {
         Component body = messageBody(chat, rawText);
+        if (!hasLabel(body, rawText)) {
+            return List.of();
+        }
         List<ItemCard> linked = new ArrayList<>();
         List<ItemCard> textCards = new ArrayList<>();
         walk(body, player, linked, textCards);
@@ -552,10 +555,55 @@ final class NativeChat {
     }
 
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
+        return deepItemData(stack, null);
+    }
+
+    static List<List<TooltipText.Segment>> deepItemData(ItemStack stack, Player player) {
         String itemId = String.valueOf(Registry.ITEM.getKey(stack.getItem()));
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        return com.spunky.chromabridge.DeepItemData.lines(
-            tag == null ? null : dataValue(tag, 0, new int[] {512}), itemId);
+        List<List<TooltipText.Segment>> lines = new ArrayList<>(com.spunky.chromabridge.DeepItemData.lines(
+            tag == null ? null : dataValue(tag, 0, new int[] {512}), itemId));
+        appendRefinedStorageDiskLines(stack, itemId, player, lines);
+        return lines;
+    }
+
+    private static void appendRefinedStorageDiskLines(
+        ItemStack stack, String itemId, Player player, List<List<TooltipText.Segment>> lines) {
+        if (!itemId.startsWith("refinedstorage:")
+            || (!itemId.endsWith("_storage_disk") && !itemId.endsWith("_fluid_storage_disk"))) {
+            return;
+        }
+        if (!(player != null && player.level instanceof net.minecraft.server.level.ServerLevel serverLevel)) {
+            return;
+        }
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.hasUUID("Id")) {
+            return;
+        }
+        try {
+            Class<?> apiClass = Class.forName("com.refinedmods.refinedstorage.apiimpl.API");
+            Object api = apiClass.getMethod("instance").invoke(null);
+            Object manager = api.getClass()
+                .getMethod("getStorageDiskManager", net.minecraft.server.level.ServerLevel.class)
+                .invoke(api, serverLevel);
+            if (manager == null) {
+                return;
+            }
+            Object disk = manager.getClass().getMethod("get", UUID.class).invoke(manager, tag.getUUID("Id"));
+            if (disk == null) {
+                return;
+            }
+            int stored = ((Number) disk.getClass().getMethod("getStored").invoke(disk)).intValue();
+            int capacity = ((Number) disk.getClass().getMethod("getCapacity").invoke(disk)).intValue();
+            String value = capacity < 0
+                ? String.format(java.util.Locale.ROOT, "%,d", stored)
+                : String.format(java.util.Locale.ROOT, "%,d / %,d", stored, capacity);
+            lines.add(List.of(
+                new TooltipText.Segment("Stored: ", HEADER_GRAY),
+                new TooltipText.Segment(value, 0xFFFFFF)
+            ));
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
     }
 
     private static Object dataValue(net.minecraft.nbt.Tag tag, int depth, int[] budget) {
