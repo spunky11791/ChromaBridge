@@ -307,7 +307,7 @@ final class NativeChat {
             } else if (path.contains("diamond")) {
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_piglin_mob_drop").getString(), 0xFFAA00)));
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop").getString(), 0xFFAA00)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_enderman_mob_drop").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_enderman_mob_drop").getString(), 0x00AA00)));
             }
             return out;
         } else if (path.endsWith("_pickaxe")) {

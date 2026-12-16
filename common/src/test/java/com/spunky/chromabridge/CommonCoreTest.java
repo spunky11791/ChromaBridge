@@ -1350,7 +1350,7 @@ final class CommonCoreTest {
                 List.of(new TooltipText.Segment("Netherite-Diamond Sword", 0xFFFFFF)),
                 List.of(new TooltipText.Segment("+ Chance of dropping additional Gold Ingot on killing Piglin", 0xFFAA00)),
                 List.of(new TooltipText.Segment("+ Chance of dropping additional Gold Nugget(s) on killing Zombified Piglin", 0xFFAA00)),
-                List.of(new TooltipText.Segment("+ Chance of dropping additional Ender Pearl on killing Enderman", 0xFFAA00))
+                List.of(new TooltipText.Segment("+ Chance of dropping additional Ender Pearl on killing Enderman", 0x00AA00))
             ),
             List.of(
                 List.of(new TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
@@ -1372,6 +1372,7 @@ final class CommonCoreTest {
         assertTrue(advCard.details().contains("+ Chance of dropping additional Gold Nugget(s) on killing Zombified Piglin"));
         assertTrue(advCard.details().contains("+ Chance of dropping additional Ender Pearl on killing Enderman"));
         assertTrue(advCard.ansiDetails().contains("\u001b[1;33m+ Chance of dropping additional Gold Ingot on killing Piglin\u001b[0m"));
+        assertTrue(advCard.ansiDetails().contains("\u001b[1;32m+ Chance of dropping additional Ender Pearl on killing Enderman\u001b[0m"));
         assertTrue(advCard.ansiDetails().contains("11 Attack Damage"));
         assertTrue(advCard.ansiDetails().contains("1.6 Attack Speed"));
     }
