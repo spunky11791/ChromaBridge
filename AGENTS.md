@@ -16,7 +16,7 @@
 
 ## ATM10 & Modded `1.21.1` Rules
 - **Non-Vanilla `DataComponents` (`NativeChat.encodeComponentValue`):** Keep non-`minecraft:` / non-`apotheosis:` `DataComponents` encoded via `NbtOps.INSTANCE` into `DeepItemData` across `neoforge/1.21.1` and `fabric/1.21.1`.
-- **Mod-Specific `DeepItemData` Formatters (`tryFormatModComponent`):** Preserve handlers for `irons_spellbooks:spell_container`, `ars_nouveau:*_caster`, `silentgear:construction` / `properties`, and `sophisticated*` components (keeping raw UI/color/container keys suppressed).
+- **Mod-Specific `DeepItemData` Formatters (`ModComponentFormatters.java`):** Preserve handlers for `irons_spellbooks:spell_container`, `ars_nouveau:*_caster`, `silentgear:construction` / `properties`, and `sophisticated*` components (keeping raw UI/color/container keys suppressed).
 - **Rarity Resolution (`ItemRarity`):** Ignore numeric-only `Rarity: <number>` lines in `fromTooltipLines` (e.g., Silent Gear numeric rarity) and preserve custom hover-name RGB colors when vanilla rarity is `COMMON`.
 - **1.21.1 Attributes & Energy (`NativeChat` / `ItemInspector`):** Always run `stack.forEachModifier(...)` even when `DataComponents.ATTRIBUTE_MODIFIERS` has `showInTooltip = false`, and only append fallback `Capabilities.EnergyStorage.ITEM` (`FE`/`kFE`/`MFE`) if `Stored energy:` is not already present.
 

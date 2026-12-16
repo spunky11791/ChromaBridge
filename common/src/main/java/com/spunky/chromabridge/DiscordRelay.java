@@ -548,75 +548,27 @@ public final class DiscordRelay implements AutoCloseable {
     static net.dv8tion.jda.api.entities.Message selectStatusPin(
         List<net.dv8tion.jda.api.entities.Message> pins, long selfUserId, String cachedId
     ) {
-        if (cachedId != null) {
-            net.dv8tion.jda.api.entities.Message cached = pins.stream()
-                .filter(message -> message.getId().equals(cachedId))
-                .filter(message -> message.getAuthor().getIdLong() == selfUserId)
-                .filter(DiscordRelay::isStatusMessage)
-                .findFirst().orElse(null);
-            if (cached != null) {
-                return cached;
-            }
-        }
-        return pins.stream()
-            .filter(message -> message.getAuthor().getIdLong() == selfUserId)
-            .filter(DiscordRelay::isStatusMessage)
-            .findFirst().orElse(null);
+        return DiscordStatusPins.selectStatusPin(pins, selfUserId, cachedId);
     }
 
     static List<net.dv8tion.jda.api.entities.Message> duplicateStatusPins(
         List<net.dv8tion.jda.api.entities.Message> pins, long selfUserId, long keepId
     ) {
-        return pins.stream()
-            .filter(message -> message.getIdLong() != keepId)
-            .filter(message -> message.getAuthor().getIdLong() == selfUserId)
-            .filter(DiscordRelay::isStatusMessage)
-            .toList();
+        return DiscordStatusPins.duplicateStatusPins(pins, selfUserId, keepId);
     }
 
     static List<net.dv8tion.jda.api.entities.Message> legacyBotPins(
         List<net.dv8tion.jda.api.entities.Message> pins, long selfUserId
     ) {
-        return pins.stream()
-            .filter(message -> message.getAuthor().getIdLong() == selfUserId)
-            .filter(DiscordRelay::isStatusMessage)
-            .filter(message -> message.getEmbeds().stream()
-                .noneMatch(embed -> isStatusTitle(embed.getTitle())))
-            .toList();
+        return DiscordStatusPins.legacyBotPins(pins, selfUserId);
     }
 
     static boolean isStatusMessage(net.dv8tion.jda.api.entities.Message message) {
-        return message.getEmbeds().stream().anyMatch(embed -> {
-            String description = embed.getDescription();
-            return isStatusTitle(embed.getTitle())
-                || (description != null && (description.startsWith("Online players:")
-                    || description.equals("No players are online.")));
-        }) || isLegacyStatusContent(message.getContentRaw());
+        return DiscordStatusPins.isStatusMessage(message);
     }
 
     static boolean isStatusTitle(String title) {
-        return title != null && (title.startsWith("Online [") || title.startsWith("Offline ["));
-    }
-
-    private static boolean isLegacyStatusContent(String content) {
-        if (content == null || content.isBlank()) {
-            return false;
-        }
-        for (String locale : BridgeTranslations.supportedLocales()) {
-            String marker = "__CHROMABRIDGE_COUNT__";
-            String localized = BridgeTranslations.text(locale, locale, "players_online", marker);
-            int position = localized.indexOf(marker);
-            if (position < 0) {
-                continue;
-            }
-            String expression = "(?s)^\\*\\*" + Pattern.quote(localized.substring(0, position))
-                + "[\\p{N},.\\u00A0 ]+" + Pattern.quote(localized.substring(position + marker.length()))
-                + "\\*\\*\\n.*";
-            if (Pattern.matches(expression, content)) {
-                return true;
-            }
-        }
-        return false;
+        return DiscordStatusPins.isStatusTitle(title);
     }
 
     public boolean sendServerEvent(String title, String description, int color) {
@@ -687,25 +639,13 @@ public final class DiscordRelay implements AutoCloseable {
     }
 
     static net.dv8tion.jda.api.entities.MessageEmbed buildStatusEmbed(List<String> names, int maxPlayers, boolean online) {
-        return buildStatusEmbed(names, maxPlayers, online, "");
+        return DiscordStatusPins.buildStatusEmbed(names, maxPlayers, online);
     }
 
     static net.dv8tion.jda.api.entities.MessageEmbed buildStatusEmbed(
         List<String> names, int maxPlayers, boolean online, String footerNote
     ) {
-        List<String> safeNames = names == null ? List.of() : names;
-        EmbedBuilder builder = new EmbedBuilder()
-            .setTitle(online ? "Online [" + safeNames.size() + "/" + maxPlayers + "]"
-                : "Offline [0/" + maxPlayers + "]")
-            .setColor(online ? 0x57F287 : 0xED4245);
-        if (online) {
-            String description = safeNames.isEmpty() ? "No players online" : String.join("\n", safeNames);
-            builder.setDescription(limit(description, 4000));
-        } else {
-            builder.setDescription("Server stopped");
-        }
-        setFooter(builder, footerNote);
-        return builder.build();
+        return DiscordStatusPins.buildStatusEmbed(names, maxPlayers, online, footerNote);
     }
 
     static String appendFooter(String content, String footerNote, int maximumLength) {
@@ -719,7 +659,7 @@ public final class DiscordRelay implements AutoCloseable {
         return limit(safeContent, contentLimit) + separator + safeFooter;
     }
 
-    private static void setFooter(EmbedBuilder embed, String footerNote) {
+    static void setFooter(EmbedBuilder embed, String footerNote) {
         if (footerNote != null && !footerNote.isBlank()) {
             embed.setFooter(limit(footerNote.trim(), 512));
         }
@@ -874,7 +814,7 @@ public final class DiscordRelay implements AutoCloseable {
         }
     }
 
-    private static String limit(String value, int maximum) {
+    static String limit(String value, int maximum) {
         String normalized = value == null ? "" : value.replace('\u0000', ' ').trim();
         return normalized.length() <= maximum ? normalized : normalized.substring(0, maximum);
     }
