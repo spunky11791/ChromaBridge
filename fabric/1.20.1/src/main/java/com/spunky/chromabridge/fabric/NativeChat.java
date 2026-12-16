@@ -338,7 +338,7 @@ final class NativeChat {
                     String attrName = Component.translatable(attribute.getDescriptionId()).getString();
                     if (isBase) {
                         slotLines.add(List.of(new TooltipText.Segment(
-                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x55FF55)));
+                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x00AA00)));
                     } else {
                         double scaled = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION
                             ? (attribute.getDescriptionId().equals("attribute.name.generic.knockback_resistance") ? displayed * 10.0 : displayed)
@@ -352,8 +352,7 @@ final class NativeChat {
                     }
                 }
                 if (!slotLines.isEmpty()) {
-                    lines.add(List.of(new TooltipText.Segment(
-                        Component.translatable("item.modifiers." + slot.getName()).getString(), 0xAAAAAA)));
+                    lines.add(List.of(new TooltipText.Segment(slotHeader(slot), 0xAAAAAA)));
                     lines.addAll(slotLines);
                 }
             }
@@ -361,6 +360,17 @@ final class NativeChat {
             warn("attributes", stack, exception);
         }
         return lines;
+    }
+
+    private static String slotHeader(net.minecraft.world.entity.EquipmentSlot slot) {
+        return switch (slot) {
+            case MAINHAND -> "When in Main Hand:";
+            case OFFHAND -> "When in Off Hand:";
+            case HEAD -> "When on Head:";
+            case CHEST -> "When on Body:";
+            case LEGS -> "When on Legs:";
+            case FEET -> "When on Feet:";
+        };
     }
 
     static List<List<TooltipText.Segment>> enchantments(ItemStack stack) {

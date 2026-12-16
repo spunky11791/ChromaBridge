@@ -420,6 +420,9 @@ final class NativeChat {
                     modifiers = stack.getItem().getAttributeModifiers(slot, stack);
                 }
                 if (modifiers.isEmpty()) {
+                    modifiers = stack.getItem().getDefaultAttributeModifiers(slot);
+                }
+                if (modifiers.isEmpty()) {
                     continue;
                 }
                 List<List<TooltipText.Segment>> slotLines = new ArrayList<>();
@@ -444,7 +447,7 @@ final class NativeChat {
                     String attrName = Component.translatable(attribute.getDescriptionId()).getString();
                     if (isBase) {
                         slotLines.add(List.of(new TooltipText.Segment(
-                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x55FF55)));
+                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x00AA00)));
                     } else {
                         double scaled = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION
                             ? (attribute.getDescriptionId().equals("attribute.name.generic.knockback_resistance") ? displayed * 10.0 : displayed)
@@ -458,8 +461,7 @@ final class NativeChat {
                     }
                 }
                 if (!slotLines.isEmpty()) {
-                    lines.add(List.of(new TooltipText.Segment(
-                        Component.translatable("item.modifiers." + slot.getName()).getString(), 0xAAAAAA)));
+                    lines.add(List.of(new TooltipText.Segment(slotHeader(slot), 0xAAAAAA)));
                     lines.addAll(slotLines);
                 }
             }
@@ -467,6 +469,17 @@ final class NativeChat {
             warn("attributes", stack, exception);
         }
         return lines;
+    }
+
+    private static String slotHeader(net.minecraft.world.entity.EquipmentSlot slot) {
+        return switch (slot) {
+            case MAINHAND -> "When in Main Hand:";
+            case OFFHAND -> "When in Off Hand:";
+            case HEAD -> "When on Head:";
+            case CHEST -> "When on Body:";
+            case LEGS -> "When on Legs:";
+            case FEET -> "When on Feet:";
+        };
     }
 
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
@@ -529,7 +542,9 @@ final class NativeChat {
     static List<String> dumpRaw(ItemStack stack, net.minecraft.server.level.ServerPlayer player) {
         String itemId = String.valueOf(net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem()));
         String payload = (stack.getTag() == null ? "{}" : stack.getTag().toString());
-        String full = com.spunky.chromabridge.ItemDumpFormatter.fullPayload(itemId, stack.getCount(), "nbt", payload);
+        List<String> snapshot = dump(stack, player);
+        String full = String.join("\n", snapshot) + "\n\n"
+            + com.spunky.chromabridge.ItemDumpFormatter.fullPayload(itemId, stack.getCount(), "nbt", payload);
         java.nio.file.Path gameDir = player.server.getServerDirectory().toPath();
         String saved;
         try {
@@ -537,7 +552,9 @@ final class NativeChat {
         } catch (java.io.IOException failure) {
             saved = "failed (" + failure.getMessage() + ")";
         }
-        return com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(itemId, stack.getCount(), "nbt", payload, saved);
+        List<String> out = new ArrayList<>(snapshot);
+        out.addAll(com.spunky.chromabridge.ItemDumpFormatter.formatRawLines(itemId, stack.getCount(), "nbt", payload, saved));
+        return out;
     }
 
     static String dumpRawFull(ItemStack stack) {
