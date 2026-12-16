@@ -1348,12 +1348,14 @@ final class CommonCoreTest {
         List<List<TooltipText.Segment>> advNetherite = PerceptualAnsiColors.mapSegments(TooltipMerge.merge(
             List.of(
                 List.of(new TooltipText.Segment("Netherite-Diamond Sword", 0xFFFFFF)),
-                List.of(new TooltipText.Segment("+ Chance of dropping additional Ender Pearl on killing Enderman", 0x00AA00))
+                List.of(new TooltipText.Segment("+ Chance of dropping additional Gold Ingot on killing Piglin", 0xFFAA00)),
+                List.of(new TooltipText.Segment("+ Chance of dropping additional Gold Nugget(s) on killing Zombified Piglin", 0xFFAA00)),
+                List.of(new TooltipText.Segment("+ Chance of dropping additional Ender Pearl on killing Enderman", 0xFFAA00))
             ),
             List.of(
                 List.of(new TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
-                List.of(new TooltipText.Segment(" 11 Attack Damage", 0x55FF55)),
-                List.of(new TooltipText.Segment(" 1.6 Attack Speed", 0x55FF55))
+                List.of(new TooltipText.Segment(" 11 Attack Damage", 0x00AA00)),
+                List.of(new TooltipText.Segment(" 1.6 Attack Speed", 0x00AA00))
             )
         ));
         ItemCard advCard = new ItemCard(
@@ -1366,7 +1368,10 @@ final class CommonCoreTest {
             TooltipText.plain(advNetherite),
             TooltipText.ansi(advNetherite)
         );
+        assertTrue(advCard.details().contains("+ Chance of dropping additional Gold Ingot on killing Piglin"));
+        assertTrue(advCard.details().contains("+ Chance of dropping additional Gold Nugget(s) on killing Zombified Piglin"));
         assertTrue(advCard.details().contains("+ Chance of dropping additional Ender Pearl on killing Enderman"));
+        assertTrue(advCard.ansiDetails().contains("\u001b[1;33m+ Chance of dropping additional Gold Ingot on killing Piglin\u001b[0m"));
         assertTrue(advCard.ansiDetails().contains("11 Attack Damage"));
         assertTrue(advCard.ansiDetails().contains("1.6 Attack Speed"));
     }

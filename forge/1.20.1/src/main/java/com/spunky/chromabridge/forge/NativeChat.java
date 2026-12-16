@@ -299,16 +299,17 @@ final class NativeChat {
         int color = 0x00AA00;
         if (path.endsWith("_sword")) {
             if (path.contains("iron")) {
-                key = "tooltip.advancednetherite.sword.additional_phantom_mob_drop";
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_phantom_mob_drop").getString(), 0x00AA00)));
             } else if (path.contains("gold")) {
-                key = "tooltip.advancednetherite.sword.additional_piglin_mob_drop";
-                color = 0xFFAA00;
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_piglin_mob_drop").getString(), 0xFFAA00)));
             } else if (path.contains("emerald")) {
-                key = "tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop";
-                color = 0xFFAA00;
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop").getString(), 0xFFAA00)));
             } else if (path.contains("diamond")) {
-                key = "tooltip.advancednetherite.sword.additional_enderman_mob_drop";
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_piglin_mob_drop").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_enderman_mob_drop").getString(), 0xFFAA00)));
             }
+            return out;
         } else if (path.endsWith("_pickaxe")) {
             if (path.contains("iron")) key = "tooltip.advancednetherite.pickaxe.additional_iron_drop";
             else if (path.contains("gold")) { key = "tooltip.advancednetherite.pickaxe.additional_gold_drop"; color = 0xFFAA00; }
