@@ -311,16 +311,32 @@ final class NativeChat {
             }
             return out;
         } else if (path.endsWith("_pickaxe")) {
-            if (path.contains("iron")) key = "tooltip.advancednetherite.pickaxe.additional_iron_drop";
-            else if (path.contains("gold")) { key = "tooltip.advancednetherite.pickaxe.additional_gold_drop"; color = 0xFFAA00; }
-            else if (path.contains("emerald")) key = "tooltip.advancednetherite.pickaxe.additional_emerald_drop";
-            else if (path.contains("diamond")) key = "tooltip.advancednetherite.pickaxe.additional_diamond_drop";
+            if (path.contains("iron")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_iron_drop").getString(), 0xAAAAAA)));
+            } else if (path.contains("gold")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_gold_drop").getString(), 0xFFAA00)));
+            } else if (path.contains("emerald")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_emerald_drop").getString(), 0x00AA00)));
+            } else if (path.contains("diamond")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_diamond_drop").getString(), 0x55FFFF)));
+            }
+            return out;
         } else if (path.endsWith("_hoe")) {
-            key = "tooltip.advancednetherite.hoe.additional_crop_drops";
+            out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.hoe.additional_crop_drops").getString(), 0x00AA00)));
+            return out;
         } else if (path.endsWith("_helmet") || path.endsWith("_chestplate") || path.endsWith("_leggings") || path.endsWith("_boots")) {
-            if (path.contains("iron")) key = "tooltip.advancednetherite.armor.phantom_passive";
-            else if (path.contains("gold")) { key = "tooltip.advancednetherite.armor.piglin_passive"; color = 0xFFAA00; }
-            else if (path.contains("emerald") || path.contains("diamond")) key = "tooltip.advancednetherite.armor.enderman_passive";
+            if (path.contains("iron")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xFFAA00)));
+            } else if (path.contains("gold")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
+            } else if (path.contains("emerald")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
+            } else if (path.contains("diamond")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
+            }
+            return out;
         }
         if (key != null) {
             out.add(List.of(new TooltipText.Segment(Component.translatable(key).getString(), color)));

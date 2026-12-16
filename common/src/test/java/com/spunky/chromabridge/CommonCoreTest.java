@@ -1375,5 +1375,26 @@ final class CommonCoreTest {
         assertTrue(advCard.ansiDetails().contains("\u001b[1;32m+ Chance of dropping additional Ender Pearl on killing Enderman\u001b[0m"));
         assertTrue(advCard.ansiDetails().contains("11 Attack Damage"));
         assertTrue(advCard.ansiDetails().contains("1.6 Attack Speed"));
+        assertTrue(advCard.details().indexOf("+ Chance of dropping additional Ender Pearl on killing Enderman")
+            < advCard.details().indexOf("When in Main Hand:"));
+
+        List<List<TooltipText.Segment>> chestplate = PerceptualAnsiColors.mapSegments(TooltipMerge.merge(
+            List.of(
+                List.of(new TooltipText.Segment("Netherite-Diamond Chestplate", 0xFFFFFF)),
+                List.of(new TooltipText.Segment("+ Pacifies Piglins", 0xFFAA00)),
+                List.of(new TooltipText.Segment("+ Pacifies Phantoms", 0xFFAA00)),
+                List.of(new TooltipText.Segment("+ Pacifies Endermen", 0x00AA00))
+            ),
+            List.of(
+                List.of(new TooltipText.Segment("When on Body:", 0xAAAAAA)),
+                List.of(new TooltipText.Segment("+8 Armor", 0x5555FF))
+            )
+        ));
+        String chestPlain = TooltipText.plain(chestplate);
+        String chestAnsi = TooltipText.ansi(chestplate);
+        assertTrue(chestPlain.indexOf("+ Pacifies Endermen") < chestPlain.indexOf("When on Body:"));
+        assertTrue(chestAnsi.contains("\u001b[1;33m+ Pacifies Piglins\n\u001b[0m") || chestAnsi.contains("\u001b[1;33m+ Pacifies Piglins\u001b[0m"));
+        assertTrue(chestAnsi.contains("\u001b[1;33m+ Pacifies Phantoms\u001b[0m"));
+        assertTrue(chestAnsi.contains("\u001b[1;32m+ Pacifies Endermen\u001b[0m"));
     }
 }
