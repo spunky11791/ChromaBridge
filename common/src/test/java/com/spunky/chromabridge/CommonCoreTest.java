@@ -1404,5 +1404,18 @@ final class CommonCoreTest {
             List.of(new TooltipText.Segment(" 6 Mining Speed", 0x00AA00))
         ));
         assertTrue(TooltipText.ansi(toolStats).contains("\u001b[1;32m 6 Mining Speed\u001b[0m"));
+
+        List<List<TooltipText.Segment>> shieldStats = PerceptualAnsiColors.mapSegments(TooltipMerge.merge(
+            List.of(List.of(new TooltipText.Segment("Shield", 0xFFFFFF))),
+            List.of(
+                List.of(new TooltipText.Segment("When used as Shield:", 0xAAAAAA)),
+                List.of(new TooltipText.Segment(" 1.5 Cooldown", 0x00AA00)),
+                List.of(new TooltipText.Segment(" 0.25 Parry Window", 0x00AA00))
+            )
+        ));
+        String shieldAnsi = TooltipText.ansi(shieldStats);
+        assertTrue(shieldAnsi.contains("\u001b[1;37mWhen used as Shield:\u001b[0m"));
+        assertTrue(shieldAnsi.contains("\u001b[1;32m 1.5 Cooldown\u001b[0m"));
+        assertTrue(shieldAnsi.contains("\u001b[1;32m 0.25 Parry Window\u001b[0m"));
     }
 }

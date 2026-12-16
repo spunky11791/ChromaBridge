@@ -38,6 +38,7 @@ final class ItemInspector {
         lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.shieldexpFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
         lines = PerceptualAnsiColors.mapSegments(lines);

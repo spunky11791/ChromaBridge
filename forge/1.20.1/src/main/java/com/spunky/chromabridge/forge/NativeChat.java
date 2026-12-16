@@ -455,6 +455,11 @@ final class NativeChat {
                     if (modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION) {
                         if (BASE_ATTACK_DAMAGE_UUID.equals(modifier.getId())) {
                             displayed += 1.0;
+                            int sharpness = EnchantmentHelper.getItemEnchantmentLevel(
+                                net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, stack);
+                            if (sharpness > 0) {
+                                displayed += 0.5 * sharpness + 0.5;
+                            }
                             isBase = true;
                         } else if (BASE_ATTACK_SPEED_UUID.equals(modifier.getId())) {
                             displayed += 4.0;
@@ -477,7 +482,7 @@ final class NativeChat {
                             sign + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(scaled) + suffix + " " + attrName, color)));
                     }
                 }
-                slotLines.sort(java.util.Comparator.comparingInt(l -> { String t = TooltipText.plain(List.of(l)).toLowerCase(java.util.Locale.ROOT); return t.endsWith(" armor") ? 0 : t.endsWith(" armor toughness") ? 1 : t.endsWith(" knockback resistance") ? 2 : t.endsWith(" attack damage") ? 3 : t.endsWith(" attack speed") ? 4 : 5; }));
+                slotLines.sort(java.util.Comparator.comparingInt(l -> { String t = TooltipText.plain(List.of(l)).toLowerCase(java.util.Locale.ROOT); return t.endsWith(" armor") ? 0 : t.endsWith(" armor toughness") ? 1 : t.endsWith(" knockback resistance") ? 2 : t.endsWith(" attack speed") ? 3 : t.endsWith(" attack damage") ? 4 : 5; }));
                 if (!slotLines.isEmpty()) {
                     if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND
                         && stack.getItem() instanceof net.minecraft.world.item.DiggerItem digger
@@ -493,6 +498,37 @@ final class NativeChat {
             warn("attributes", stack, exception);
         }
         return lines;
+    }
+
+    static List<List<TooltipText.Segment>> shieldexpFallback(ItemStack stack) {
+        if (!(stack.getItem() instanceof net.minecraft.world.item.ShieldItem)
+            || !net.minecraftforge.fml.ModList.get().isLoaded("shieldexp")) {
+            return List.of();
+        }
+        double cooldownSeconds = 1.5;
+        double parrySeconds = 0.25;
+        try {
+            Class<?> shieldEvents = Class.forName("org.infernalstudios.shieldexp.events.ShieldEvents",
+                false, stack.getItem().getClass().getClassLoader());
+            var getShieldValue = shieldEvents.getMethod("getShieldValue", net.minecraft.world.item.Item.class, String.class);
+            Object cd = getShieldValue.invoke(null, stack.getItem(), "cooldownTicks");
+            if (cd instanceof Number n && n.doubleValue() > 0.0) {
+                cooldownSeconds = n.doubleValue() / 20.0;
+            }
+            Object pw = getShieldValue.invoke(null, stack.getItem(), "parryTicks");
+            if (pw instanceof Number n && n.doubleValue() > 0.0) {
+                parrySeconds = n.doubleValue() / 20.0;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+            // Fall back to standard shield defaults if ShieldEvents isn't accessible.
+        }
+        return List.of(
+            List.of(new TooltipText.Segment("When used as Shield:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment(
+                " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(cooldownSeconds) + " Cooldown", 0x00AA00)),
+            List.of(new TooltipText.Segment(
+                " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(parrySeconds) + " Parry Window", 0x00AA00))
+        );
     }
 
     private static String slotHeader(net.minecraft.world.entity.EquipmentSlot slot) {
