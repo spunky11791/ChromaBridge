@@ -7,7 +7,7 @@ Thanks for helping improve ChromaBridge! This project is licensed under the **MI
 * `common/` — Pure-Java core logic (`DiscordRelay`, `BridgeConfigStore`, `TooltipText`, `TooltipMerge`, `DeepItemData`, `PerceptualAnsiColors`, `ItemDumpFormatter`). **No Minecraft imports and no reflection** are allowed here (enforced by `CommonCoreTest`).
 * `forge/1.18.2/`, `forge/1.20.1/` — Forge loader entrypoints, inventory/hotkey hooks, and native tooltip inspection (`NativeChat`, `ItemInspector`, mod adapters).
 * `neoforge/1.21.1/` — NeoForge `1.21.1` loader entrypoint and `DataComponents`-based inspection.
-* `fabric/1.20.1/`, `fabric/1.21.1/` — Fabric loader entrypoints and `DataComponents` / NBT inspection.
+* `fabric/1.20.1/`, `fabric/1.21.1/`, `fabric/26.4/` — Fabric loader entrypoints and `DataComponents` / NBT inspection.
 
 ## Adding Mod Compatibility
 
@@ -22,12 +22,12 @@ Thanks for helping improve ChromaBridge! This project is licensed under the **MI
 # Run fast pure-Java tests
 ./gradlew :common:test
 
-# Build all 5 loader JARs
+# Build all 6 loader JARs
 ./gradlew build
 ```
 
 ## Pull Request Checklist
 
-* `./gradlew build` passes cleanly across `common` and all five loader subprojects.
+* `./gradlew build` passes cleanly across `common` and all six loader subprojects.
 * Any new `common` helper includes a unit test in `CommonCoreTest.java`.
 * No server tokens, webhook URLs, or `run/` world/config files are included in the diff.
