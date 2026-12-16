@@ -299,7 +299,7 @@ final class NativeChat {
         int color = 0x00AA00;
         if (path.endsWith("_sword")) {
             if (path.contains("iron")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_phantom_mob_drop").getString(), 0x00AA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_phantom_mob_drop").getString(), 0xAAAAAA)));
             } else if (path.contains("gold")) {
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_piglin_mob_drop").getString(), 0xFFAA00)));
             } else if (path.contains("emerald")) {
@@ -326,14 +326,14 @@ final class NativeChat {
             return out;
         } else if (path.endsWith("_helmet") || path.endsWith("_chestplate") || path.endsWith("_leggings") || path.endsWith("_boots")) {
             if (path.contains("iron")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xAAAAAA)));
             } else if (path.contains("gold")) {
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
             } else if (path.contains("emerald")) {
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
             } else if (path.contains("diamond")) {
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xFFAA00)));
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xAAAAAA)));
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
             }
             return out;
@@ -478,6 +478,12 @@ final class NativeChat {
                     }
                 }
                 if (!slotLines.isEmpty()) {
+                    if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND
+                        && stack.getItem() instanceof net.minecraft.world.item.DiggerItem digger
+                        && digger.getTier().getSpeed() > 0.0f) {
+                        slotLines.add(List.of(new TooltipText.Segment(
+                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(digger.getTier().getSpeed()) + " Mining Speed", 0x00AA00)));
+                    }
                     lines.add(List.of(new TooltipText.Segment(slotHeader(slot), 0xAAAAAA)));
                     lines.addAll(slotLines);
                 }

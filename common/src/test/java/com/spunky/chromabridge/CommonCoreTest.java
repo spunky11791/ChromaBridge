@@ -1382,7 +1382,7 @@ final class CommonCoreTest {
             List.of(
                 List.of(new TooltipText.Segment("Netherite-Diamond Chestplate", 0xFFFFFF)),
                 List.of(new TooltipText.Segment("+ Pacifies Piglins", 0xFFAA00)),
-                List.of(new TooltipText.Segment("+ Pacifies Phantoms", 0xFFAA00)),
+                List.of(new TooltipText.Segment("+ Pacifies Phantoms", 0xAAAAAA)),
                 List.of(new TooltipText.Segment("+ Pacifies Endermen", 0x00AA00))
             ),
             List.of(
@@ -1393,8 +1393,16 @@ final class CommonCoreTest {
         String chestPlain = TooltipText.plain(chestplate);
         String chestAnsi = TooltipText.ansi(chestplate);
         assertTrue(chestPlain.indexOf("+ Pacifies Endermen") < chestPlain.indexOf("When on Body:"));
-        assertTrue(chestAnsi.contains("\u001b[1;33m+ Pacifies Piglins\n\u001b[0m") || chestAnsi.contains("\u001b[1;33m+ Pacifies Piglins\u001b[0m"));
-        assertTrue(chestAnsi.contains("\u001b[1;33m+ Pacifies Phantoms\u001b[0m"));
+        assertTrue(chestAnsi.contains("\u001b[1;33m+ Pacifies Piglins\u001b[0m"));
+        assertTrue(chestAnsi.contains("\u001b[1;37m+ Pacifies Phantoms\u001b[0m"));
         assertTrue(chestAnsi.contains("\u001b[1;32m+ Pacifies Endermen\u001b[0m"));
+
+        List<List<TooltipText.Segment>> toolStats = PerceptualAnsiColors.mapSegments(List.of(
+            List.of(new TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment(" 9 Attack Damage", 0x00AA00)),
+            List.of(new TooltipText.Segment(" 1 Attack Speed", 0x00AA00)),
+            List.of(new TooltipText.Segment(" 6 Mining Speed", 0x00AA00))
+        ));
+        assertTrue(TooltipText.ansi(toolStats).contains("\u001b[1;32m 6 Mining Speed\u001b[0m"));
     }
 }
