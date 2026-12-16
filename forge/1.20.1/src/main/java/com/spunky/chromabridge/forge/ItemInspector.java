@@ -3,6 +3,7 @@ package com.spunky.chromabridge.forge;
 import java.util.List;
 
 import com.spunky.chromabridge.ItemRarity;
+import com.spunky.chromabridge.PerceptualAnsiColors;
 import com.spunky.chromabridge.TooltipMerge;
 import com.spunky.chromabridge.TooltipText;
 
@@ -21,17 +22,14 @@ final class ItemInspector {
     static Inspection inspect(ItemStack stack, Player player) {
         Component name = name(stack);
         List<List<TooltipText.Segment>> lines = NativeChat.tooltip(stack, player);
-        boolean incompleteTooltip = lines.size() <= 1
-            || (lines.size() <= 2 && stack.getTag() != null && stack.getTag().contains("CustomModelData"));
         if (lines.isEmpty()) {
             lines = NativeChat.segments(name);
         }
-        if (incompleteTooltip) {
-            lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
-        }
+        lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
+        lines = PerceptualAnsiColors.mapSegments(lines);
 
         Rarity vanilla = vanillaRarity(stack);
         int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;

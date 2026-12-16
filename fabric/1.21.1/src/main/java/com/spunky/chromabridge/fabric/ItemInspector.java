@@ -1,6 +1,7 @@
 package com.spunky.chromabridge.fabric;
 
 import com.spunky.chromabridge.ItemRarity;
+import com.spunky.chromabridge.PerceptualAnsiColors;
 import com.spunky.chromabridge.TooltipMerge;
 import com.spunky.chromabridge.TooltipText;
 import java.util.List;
@@ -23,13 +24,14 @@ final class ItemInspector {
         if (lines.isEmpty()) {
             lines = NativeChat.segments(name);
         }
-        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("apotheosis")) {
+        if (!TooltipText.plain(lines).contains("When ")) {
             lines = TooltipMerge.merge(lines, NativeChat.apotheosisAttributeLines(stack));
         }
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
         lines = TooltipMerge.merge(lines, NativeChat.containerSummary(stack));
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
+        lines = PerceptualAnsiColors.mapSegments(lines);
 
         Rarity vanilla = vanillaRarity(stack);
         int vanillaRgb = vanilla == null || vanilla.color().getColor() == null ? 0xFFFFFF : vanilla.color().getColor() & 0xFFFFFF;

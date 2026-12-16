@@ -1302,4 +1302,29 @@ final class CommonCoreTest {
         assertEquals("Aether Loot", resolved.name());
         assertEquals(0x55FF55, resolved.rgb());
     }
+
+    @Test
+    void multiLineWeaponTooltipMergesAttributesAndMapsPerceptualAnsi() {
+        List<List<TooltipText.Segment>> lore = List.of(
+            List.of(new TooltipText.Segment("The Incinerator", 0xFF5555)),
+            List.of(new TooltipText.Segment("Hold right click to charge.", 0x00AA00)),
+            List.of(new TooltipText.Segment("Release to summon flame strikes.", 0x00AA00))
+        );
+        List<List<TooltipText.Segment>> attributes = List.of(
+            List.of(new TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment(" 14 Attack Damage", 0x55FF55)),
+            List.of(new TooltipText.Segment(" 1.6 Attack Speed", 0x55FF55))
+        );
+        List<List<TooltipText.Segment>> merged = PerceptualAnsiColors.mapSegments(TooltipMerge.merge(lore, attributes));
+        String plain = TooltipText.plain(merged);
+        String ansi = TooltipText.ansi(merged);
+
+        assertTrue(plain.contains("The Incinerator"));
+        assertTrue(plain.contains("Hold right click to charge."));
+        assertTrue(plain.contains("When in Main Hand:"));
+        assertTrue(plain.contains("14 Attack Damage"));
+        assertTrue(plain.contains("1.6 Attack Speed"));
+        assertTrue(ansi.contains("\u001b[1;32mHold right click to charge.\u001b[0m"));
+        assertTrue(ansi.contains("\u001b[1;32mRelease to summon flame strikes.\u001b[0m"));
+    }
 }
