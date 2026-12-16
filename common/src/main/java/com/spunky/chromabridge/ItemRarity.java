@@ -58,6 +58,7 @@ public final class ItemRarity {
             case "rare" -> new Result("Rare", 0x5555FF);
             case "epic" -> new Result("Epic", 0xBB55FF);
             case "aether.loot" -> new Result("Aether Loot", 0x55FF55);
+            case "artifact" -> new Result("Artifact", 0xE8391F);
             default -> new Result(title(rarityName), 0xAAAAAA);
         };
     }

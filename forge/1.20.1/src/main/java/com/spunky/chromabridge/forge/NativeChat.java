@@ -265,20 +265,66 @@ final class NativeChat {
         } catch (RuntimeException | LinkageError exception) {
             // Some mods hook ItemTooltipEvent with client-only classes; fall back to Item.appendHoverText directly.
             warn("tooltip", stack, exception);
-            try {
-                List<Component> raw = new ArrayList<>();
-                stack.getItem().appendHoverText(stack, player == null ? null : player.level(), raw, TooltipFlag.Default.NORMAL);
-                for (Component line : raw) {
-                    lines.addAll(segments(line));
-                    if (lines.size() >= MAX_TOOLTIP_LINES) {
-                        return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
-                    }
-                }
-            } catch (RuntimeException | LinkageError inner) {
-                warn("appendHoverText", stack, inner);
-            }
+            appendHoverTextFallback(stack, player, lines);
+        }
+        if (lines.size() <= 1) {
+            appendHoverTextFallback(stack, player, lines);
         }
         return lines;
+    }
+
+    private static void appendHoverTextFallback(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
+        try {
+            List<Component> raw = new ArrayList<>();
+            stack.getItem().appendHoverText(stack, player == null ? null : player.level(), raw, TooltipFlag.Default.NORMAL);
+            for (Component line : raw) {
+                lines.addAll(segments(line));
+                if (lines.size() >= MAX_TOOLTIP_LINES) {
+                    return;
+                }
+            }
+        } catch (RuntimeException | LinkageError inner) {
+            warn("appendHoverText", stack, inner);
+        }
+    }
+
+    static List<List<TooltipText.Segment>> advancedNetheriteFallback(ItemStack stack) {
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !"advancednetherite".equals(id.getNamespace())) {
+            return List.of();
+        }
+        String path = id.getPath();
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        String key = null;
+        int color = 0x00AA00;
+        if (path.endsWith("_sword")) {
+            if (path.contains("iron")) {
+                key = "tooltip.advancednetherite.sword.additional_phantom_mob_drop";
+            } else if (path.contains("gold")) {
+                key = "tooltip.advancednetherite.sword.additional_piglin_mob_drop";
+                color = 0xFFAA00;
+            } else if (path.contains("emerald")) {
+                key = "tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop";
+                color = 0xFFAA00;
+            } else if (path.contains("diamond")) {
+                key = "tooltip.advancednetherite.sword.additional_enderman_mob_drop";
+            }
+        } else if (path.endsWith("_pickaxe")) {
+            if (path.contains("iron")) key = "tooltip.advancednetherite.pickaxe.additional_iron_drop";
+            else if (path.contains("gold")) { key = "tooltip.advancednetherite.pickaxe.additional_gold_drop"; color = 0xFFAA00; }
+            else if (path.contains("emerald")) key = "tooltip.advancednetherite.pickaxe.additional_emerald_drop";
+            else if (path.contains("diamond")) key = "tooltip.advancednetherite.pickaxe.additional_diamond_drop";
+        } else if (path.endsWith("_hoe")) {
+            key = "tooltip.advancednetherite.hoe.additional_crop_drops";
+        } else if (path.endsWith("_helmet") || path.endsWith("_chestplate") || path.endsWith("_leggings") || path.endsWith("_boots")) {
+            if (path.contains("iron")) key = "tooltip.advancednetherite.armor.phantom_passive";
+            else if (path.contains("gold")) { key = "tooltip.advancednetherite.armor.piglin_passive"; color = 0xFFAA00; }
+            else if (path.contains("emerald") || path.contains("diamond")) key = "tooltip.advancednetherite.armor.enderman_passive";
+        }
+        if (key != null) {
+            out.add(List.of(new TooltipText.Segment(Component.translatable(key).getString(), color)));
+        }
+        return out;
     }
 
     static List<List<TooltipText.Segment>> enchantments(ItemStack stack) {

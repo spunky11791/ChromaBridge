@@ -1306,7 +1306,7 @@ final class CommonCoreTest {
     @Test
     void multiLineWeaponTooltipMergesAttributesAndMapsPerceptualAnsi() {
         List<List<TooltipText.Segment>> lore = List.of(
-            List.of(new TooltipText.Segment("The Incinerator", 0xFF5555)),
+            List.of(new TooltipText.Segment("The Incinerator", 0xFF55FF)),
             List.of(new TooltipText.Segment("Hold right click to charge.", 0x00AA00)),
             List.of(new TooltipText.Segment("Release to summon flame strikes.", 0x00AA00))
         );
@@ -1326,5 +1326,48 @@ final class CommonCoreTest {
         assertTrue(plain.contains("1.6 Attack Speed"));
         assertTrue(ansi.contains("\u001b[1;32mHold right click to charge.\u001b[0m"));
         assertTrue(ansi.contains("\u001b[1;32mRelease to summon flame strikes.\u001b[0m"));
+
+        ItemRarity.Result artifact = ItemRarity.vanilla("artifact", null);
+        assertEquals("Artifact", artifact.name());
+        assertEquals(0xE8391F, artifact.rgb());
+
+        ItemCard incineratorCard = new ItemCard(
+            "The Incinerator",
+            "cataclysm:the_incinerator",
+            1,
+            "Epic",
+            0xFF55FF,
+            List.of(),
+            plain,
+            ansi
+        );
+        assertTrue(incineratorCard.ansiDetails().contains("\u001b[1;35mThe Incinerator\u001b[0m"));
+        assertTrue(incineratorCard.ansiDetails().contains("14 Attack Damage"));
+        assertTrue(incineratorCard.ansiDetails().contains("1.6 Attack Speed"));
+
+        List<List<TooltipText.Segment>> advNetherite = PerceptualAnsiColors.mapSegments(TooltipMerge.merge(
+            List.of(
+                List.of(new TooltipText.Segment("Netherite-Diamond Sword", 0xFFFFFF)),
+                List.of(new TooltipText.Segment("+ Chance of dropping additional Ender Pearl on killing Enderman", 0x00AA00))
+            ),
+            List.of(
+                List.of(new TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
+                List.of(new TooltipText.Segment(" 11 Attack Damage", 0x55FF55)),
+                List.of(new TooltipText.Segment(" 1.6 Attack Speed", 0x55FF55))
+            )
+        ));
+        ItemCard advCard = new ItemCard(
+            "Netherite-Diamond Sword",
+            "advancednetherite:netherite_diamond_sword",
+            1,
+            "Common",
+            0xAAAAAA,
+            List.of(),
+            TooltipText.plain(advNetherite),
+            TooltipText.ansi(advNetherite)
+        );
+        assertTrue(advCard.details().contains("+ Chance of dropping additional Ender Pearl on killing Enderman"));
+        assertTrue(advCard.ansiDetails().contains("11 Attack Damage"));
+        assertTrue(advCard.ansiDetails().contains("1.6 Attack Speed"));
     }
 }

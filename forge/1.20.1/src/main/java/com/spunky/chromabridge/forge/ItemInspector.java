@@ -21,21 +21,31 @@ final class ItemInspector {
 
     static Inspection inspect(ItemStack stack, Player player) {
         Component name = name(stack);
+        Rarity vanilla = vanillaRarity(stack);
+        Component displayName = styledName(name, vanilla);
         List<List<TooltipText.Segment>> lines = NativeChat.tooltip(stack, player);
         if (lines.isEmpty()) {
-            lines = NativeChat.segments(name);
+            lines = NativeChat.segments(displayName);
+        } else {
+            String firstPlain = TooltipText.plain(List.of(lines.get(0))).strip();
+            String expectedName = displayName.getString().strip();
+            if (!firstPlain.equals(expectedName)) {
+                List<List<TooltipText.Segment>> withHeader = new java.util.ArrayList<>(NativeChat.segments(displayName));
+                withHeader.addAll(lines);
+                lines = withHeader;
+            }
         }
         lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
         lines = PerceptualAnsiColors.mapSegments(lines);
 
-        Rarity vanilla = vanillaRarity(stack);
         int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
-        ItemRarity.Result rarity = ItemRarity.resolve(null, null, nameColor(name, lines),
+        ItemRarity.Result rarity = ItemRarity.resolve(null, null, nameColor(displayName, lines),
             vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, false);
-        return new Inspection(name, lines, rarity.name(), rarity.rgb());
+        return new Inspection(displayName, lines, rarity.name(), rarity.rgb());
     }
 
     private static Component name(ItemStack stack) {
@@ -45,6 +55,13 @@ final class ItemInspector {
             NativeChat.warn("name", stack, exception);
             return Component.literal("Unknown item");
         }
+    }
+
+    private static Component styledName(Component name, Rarity vanilla) {
+        if (name.getStyle().getColor() != null || vanilla == null || vanilla.color == null) {
+            return name;
+        }
+        return name.copy().withStyle(vanilla.color);
     }
 
     private static Rarity vanillaRarity(ItemStack stack) {

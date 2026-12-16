@@ -22,7 +22,7 @@
 
 ## Local Modpack Paths & Verification Rules
 - **ATM10 `mods/` directory:** `/home/spunky117/DiscordIntegration/1.21.1/run-gametest/mods`
-- **Targeted JAR inspection only:** Never scan or bulk-decompile an entire `mods/` folder. Inspect only the specific mod JAR requested using `javap` or `cfr`.
+- **Targeted JAR inspection (with full-pack audit exception):** By default, inspect only the specific mod JAR(s) requested using `javap` or `cfr`; full `mods/` directory sweeps are permitted when explicitly auditing a modpack for compatibility.
 - **Verification & Git:** Run `./gradlew :common:test` and `./gradlew build` after every code change; whenever loader code changes, run `./gradlew clean build` (or clean the modified loader's build directory before building) so `build/libs/*.jar` is guaranteed fresh. Never run `git push` or modify `LICENSE` unless explicitly asked.
 
 ## Recent Ground-Truth Additions (`26.4`, `PublicChatFilter`, `CompanionRelicItem`)

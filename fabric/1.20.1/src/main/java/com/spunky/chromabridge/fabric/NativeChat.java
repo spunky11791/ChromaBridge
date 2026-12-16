@@ -277,20 +277,27 @@ final class NativeChat {
         } catch (RuntimeException | LinkageError exception) {
             // Some mods hook ItemTooltipCallback with client-only classes; fall back to Item.appendHoverText directly.
             warn("tooltip", stack, exception);
-            try {
-                List<Component> raw = new ArrayList<>();
-                stack.getItem().appendHoverText(stack, player == null ? null : player.level(), raw, TooltipFlag.Default.NORMAL);
-                for (Component line : raw) {
-                    lines.addAll(segments(line));
-                    if (lines.size() >= MAX_TOOLTIP_LINES) {
-                        return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
-                    }
-                }
-            } catch (RuntimeException | LinkageError inner) {
-                warn("appendHoverText", stack, inner);
-            }
+            appendHoverTextFallback(stack, player, lines);
+        }
+        if (lines.size() <= 1) {
+            appendHoverTextFallback(stack, player, lines);
         }
         return lines;
+    }
+
+    private static void appendHoverTextFallback(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
+        try {
+            List<Component> raw = new ArrayList<>();
+            stack.getItem().appendHoverText(stack, player == null ? null : player.level(), raw, TooltipFlag.Default.NORMAL);
+            for (Component line : raw) {
+                lines.addAll(segments(line));
+                if (lines.size() >= MAX_TOOLTIP_LINES) {
+                    return;
+                }
+            }
+        } catch (RuntimeException | LinkageError inner) {
+            warn("appendHoverText", stack, inner);
+        }
     }
 
     private static final java.util.UUID BASE_ATTACK_DAMAGE_UUID =
