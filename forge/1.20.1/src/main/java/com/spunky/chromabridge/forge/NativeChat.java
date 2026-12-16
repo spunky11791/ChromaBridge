@@ -477,6 +477,7 @@ final class NativeChat {
                             sign + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(scaled) + suffix + " " + attrName, color)));
                     }
                 }
+                slotLines.sort(java.util.Comparator.comparingInt(l -> { String t = TooltipText.plain(List.of(l)).toLowerCase(java.util.Locale.ROOT); return t.endsWith(" armor") ? 0 : t.endsWith(" armor toughness") ? 1 : t.endsWith(" knockback resistance") ? 2 : t.endsWith(" attack damage") ? 3 : t.endsWith(" attack speed") ? 4 : 5; }));
                 if (!slotLines.isEmpty()) {
                     if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND
                         && stack.getItem() instanceof net.minecraft.world.item.DiggerItem digger
