@@ -23,7 +23,7 @@
 ## Local Modpack Paths & Verification Rules
 - **ATM10 `mods/` directory:** `/home/spunky117/DiscordIntegration/1.21.1/run-gametest/mods`
 - **Targeted JAR inspection only:** Never scan or bulk-decompile an entire `mods/` folder. Inspect only the specific mod JAR requested using `javap` or `cfr`.
-- **Verification & Git:** Run `./gradlew :common:test` and `./gradlew build` after every code change. Never run `git push` or modify `LICENSE` unless explicitly asked.
+- **Verification & Git:** Run `./gradlew :common:test` and `./gradlew build` after every code change; whenever loader code changes, run `./gradlew clean build` (or clean the modified loader's build directory before building) so `build/libs/*.jar` is guaranteed fresh. Never run `git push` or modify `LICENSE` unless explicitly asked.
 
 ## Recent Ground-Truth Additions (`26.4`, `PublicChatFilter`, `CompanionRelicItem`)
 - **`fabric/26.4/`**: Standalone Minecraft `26.4` Fabric loader bundling Fabric API via Jar-in-Jar (`include(...)`). Guard `NativeChat.attributeLines` when native tooltips already contain `"When "` or `" x "` (plus `"Attack Damage"`/`"Attack Speed"`), and guard `NativeChat.unbreakableLines` when native tooltips already contain `"Unbreakable"`.
