@@ -1,85 +1,96 @@
-# ChromaBridge
+ChromaBridge
 
-Keep your Minecraft server and Discord connected without asking anyone to install mods. Messages flow both ways between game chat and Discord, a pinned list in Discord keeps track of who's online, and players can share items right into chat so Discord gets a clean, readable item card to match. Even if you leave Discord unconfigured, in-game item sharing and local commands still work right out of the box.
+A server-side Minecraft-to-Discord chat bridge that stays out of your way. No client mods required, no bloated setup, and no walls of raw NBT text dumping into your Discord when someone links an item.
+Messages flow both ways between game chat and Discord, a single pinned message keeps track of who's online, and linked items show up as compact cards with a View details button that matches the in-game tooltip colors. Even if you don't set up a Discord bot at all, /showitem, /showitems, and inventory link shortcuts still work right out of the box in-game.
+Team, party, guild, colony, town, proximity, and whisper chats (like FTB Teams, MineColonies, and Towntalk) stay private in Minecraft by default—they won't leak into Discord.
 
-## Supported versions
+Supported versions
 
-| Loader | Minecraft |
-| --- | --- |
-| Forge | 1.18.2 |
-| Forge | 1.20.1 |
-| Fabric | 1.20.1 |
-| NeoForge | 1.21.1 |
-| Fabric | 1.21.1 |
 
-ChromaBridge runs on the server only, so players can join with a normal, unmodded Minecraft client on any version listed above.
+Loader	Minecraft	Notes
+Forge
+	1.18.2	Server-side only
+Forge
+	1.20.1	Server-side only
+Fabric
+	1.20.1	Needs Fabric API
+NeoForge
+	1.21.1	Server-side only
+Fabric
+	1.21.1	Needs Fabric API
+Fabric
+	26.4	Standalone (required Fabric API modules are already bundled inside the JAR)
 
-## Setup
+Everything runs on the server, so your players can join with a completely vanilla client.
 
-### 1. Install ChromaBridge on your server
+Setup
 
-1. Download the ChromaBridge file that matches your server's loader and Minecraft version.
-2. Drop it into your server's `mods` folder. If you run Fabric, add Fabric API too.
-3. Start the server once so ChromaBridge creates its settings file at `config/chromabridge.toml`.
 
-If you only want in-game hoverable item links and don't plan to connect Discord yet, you can stop right here—leave `bot_token` and `channel_id` blank and players can still use `/showitem` and `/showitems` in chat.
+1. Drop it on your server
 
-### 2. Create your Discord bot
+1. Grab the ChromaBridge JAR that matches your server's loader and Minecraft version.
+2. Put it in your server's mods folder. If you're on Fabric 1.20.1 or 1.21.1, make sure Fabric API is in there too (Fabric 26.4 already has what it needs bundled in).
+3. Boot the server once so it generates config/chromabridge.toml.
+If you only want in-game hoverable item links and don't care about Discord integration yet, you're already done—leave bot_token and channel_id blank and /showitem / /showitems will still work.
 
-1. Open the Discord Developer Portal in your browser and sign in.
-2. Click **New Application**, give it a name (like your server's name), and click **Create**.
-3. Open the **Bot** tab on the left.
-4. Click **Reset Token**, confirm, and copy the token somewhere safe for a minute. Treat this like a password and never share it publicly.
-5. Scroll down to **Privileged Gateway Intents** on the same page and turn on **Server Members Intent** and **Message Content Intent**.
-6. Click **Save Changes** at the bottom of the page.
+2. Make your Discord bot
 
-### 3. Invite the bot to your Discord server
+1. Head over to the Discord Developer Portal and sign in.
+2. Click New Application, name it after your server, and hit Create.
+3. Click the Bot tab on the left.
+4. Hit Reset Token, confirm, and copy the token somewhere safe for a minute. Treat this like a password and don't share it.
+5. Scroll down to Privileged Gateway Intents on that same page and turn on Server Members Intent and Message Content Intent.
+6. Hit Save Changes at the bottom.
 
-1. Open the **OAuth2** tab on the left (and **URL Generator** if shown).
-2. Under **Scopes**, check **bot**.
-3. Under **Bot Permissions**, check:
-   - **View Channels**
-   - **Send Messages**
-   - **Embed Links**
-   - **Read Message History**
-   - **Manage Messages** (needed for the pinned online player list)
-4. Copy the generated link at the bottom, open it in your browser, pick your Discord server, and click **Authorize**.
-5. Make sure the bot also has access to the specific text channel you want to link (especially if that channel is private).
+3. Invite the bot to your Discord
 
-### 4. Copy your channel ID
+1. Open the OAuth2 tab on the left (and URL Generator if you see it).
+2. Under Scopes, check bot.
+3. Under Bot Permissions, check:
+	• View Channels
+	• Send Messages
+	• Embed Links
+	• Read Message History
+	• Manage Messages (needed so the bot can pin and update the online player list)
+4. Copy the invite link at the bottom, open it in your browser, pick your Discord server, and click Authorize.
+5. Make sure the bot can actually see and post in the channel you're linking (especially if it's a private channel).
 
-1. In Discord, open **User Settings** (the gear icon near your name).
-2. Go to **Advanced** and turn on **Developer Mode**.
-3. Right-click the text channel you want Minecraft chat connected to and choose **Copy Channel ID**.
+4. Grab your channel ID
 
-### 5. Connect Minecraft and Discord
+1. In Discord, open User Settings (the gear icon next to your name).
+2. Go to Advanced and flip on Developer Mode.
+3. Right-click the text channel you want linked to Minecraft and click Copy Channel ID.
 
-1. Open `config/chromabridge.toml` on your server.
-2. Paste your bot token into `bot_token` and your channel ID into `channel_id`, keeping the quotes around both values.
-3. Save the file, then restart the server or run `/chromabridge reload` in-game or in the server console.
+5. Hook them together
 
-Optional: if you want Discord chat to show each player's Minecraft name and face, create a webhook in that channel's settings (**Integrations** → **Webhooks** → **New Webhook** → **Copy Webhook URL**) and paste it into `webhook_url`.
+1. Open config/chromabridge.toml on your server.
+2. Paste your bot token into bot_token and your channel ID into channel_id, keeping the quotes around both. (You don't need a Guild ID—ChromaBridge finds your server automatically.)
+3. Save the file and run /chromabridge reload in-game or in the server console. It'll connect right away without needing a restart.
+Optional extras:
+• Player heads & names on Discord chat: Create a webhook in that channel (Integrations → Webhooks → New Webhook → Copy Webhook URL) and paste it into webhook_url.
+• Custom private chat filters: Standard party, colony, town, and whisper chats are already blocked by default. If you run a plugin or mod with its own chat tag (like [Squad]), add it to ignored_chat_prefixes in config/chromabridge.toml.
 
-## Commands
+Commands
 
-### For everyone
 
-- `/showitem` — Shares the item in your main hand (or off-hand if your main hand is empty) as a hoverable link in Minecraft chat and posts a matching item card in Discord when connected. Inventory link shortcuts work the same way.
-- `/showitems` — Opens a chest window where you can pick several items and share them together.
-- `/discord` — Shows your server's Discord invite link in Minecraft when you have one set up. It doesn't post anything to Discord.
-- `/chromabridge` — Shows the command list in Minecraft without posting to Discord.
-- `/chromabridge status` — Shows whether Discord is connected and how many players are online. It doesn't post to Discord.
+Everyone
 
-### For server staff
+• /showitem — Links whatever you're holding (or your off-hand if your main hand is empty) in chat and posts a matching item card to Discord. Inventory link shortcuts (like Quark or Apotheosis hotkeys) work the same way.
+• /showitems — Opens a 9-slot chest window where you can drop a few items and share them all at once.
+• /discord — Shows your server's Discord invite link in-game if you've set invite_url in the config. Doesn't post anything to Discord.
+• /chromabridge — Lists available commands in-game.
+• /chromabridge status — Shows whether Discord is connected and how many players are online.
 
-- `/chromabridge on` and `/chromabridge off` — Turns messages between Minecraft and Discord on or off. Normal game chat and in-game item links keep working either way.
-- `/chromabridge itemsharing on` and `/chromabridge itemsharing off` — Turns item sharing on or off while keeping regular chat connected.
-- `/chromabridge namebrackets on` and `/chromabridge namebrackets off` — Changes how Minecraft player names look in Discord chat.
-- `/chromabridge servermessages on` and `/chromabridge servermessages off` — Turns forwarding of `/say` server announcements to Discord on or off.
-- `/chromabridge itemdump` — Prints details about the item in your hand to you and the server console for troubleshooting, without posting to Discord.
-- `/chromabridge reload` — Reloads your settings, reconnects if your Discord info changed, and refreshes the pinned online player list.
+Server staff
 
-## What it works with
+• /chromabridge on and /chromabridge off — Turns the Discord bridge on or off without touching normal in-game chat or item links.
+• /chromabridge itemsharing on and /chromabridge itemsharing off — Toggles item card sharing on or off while keeping regular chat flowing.
+• /chromabridge namebrackets on and /chromabridge namebrackets off — Switches Discord player names between [Player] and Player:.
+• /chromabridge servermessages on and /chromabridge servermessages off — Toggles whether /say server announcements get forwarded to Discord.
+• /chromabridge itemdump and /chromabridge itemdump raw — Dumps the held item's tooltip or full raw data to logs/ for troubleshooting without posting to Discord.
+• /chromabridge reload — Reloads chromabridge.toml, reconnects if your token or channel changed, and refreshes the pinned player list.
 
-- **Vanilla Minecraft:** Tested across `1.18.2`, `1.20.1`, and `1.21.1` on Forge, Fabric, and NeoForge.
-- **Modpacks:** Tested on **Vault Hunters Third Edition Remastered 4.0.3**, **ATM10 8.7**, and **BMC4**, including custom gear, rarities, stored energy, and mod tooltips.
+Tested on
+
+• Vanilla Minecraft: 1.18.2, 1.20.1, 1.21.1, and 26.4 across Forge, NeoForge, and Fabric.
+• Modpacks: Vault Hunters Third Edition Remastered 4.0.3, All the Mods 10 (ATM10) 8.7, and Better MC (BMC4)—including custom gear, rarities, stored energy, spellbooks, backpacks, and mod tooltips.
