@@ -457,7 +457,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 display.setItem(INFO_SLOT, namedControl(net.minecraft.world.item.Items.ENDER_PEARL,
                     "Selected: " + selectedPlayerSlots.size() + "/" + MAX_SHARED_ITEMS + " (click inventory items)",
                     ChatFormatting.AQUA));
-                display.setItem(SHARE_SLOT, namedControl(net.minecraft.world.item.Items.DYE.lime(),
+                display.setItem(SHARE_SLOT, namedControl(net.minecraft.world.item.Items.EMERALD,
                     selectedPlayerSlots.isEmpty() ? "Select items below first" : "Share Selected Items",
                     selectedPlayerSlots.isEmpty() ? ChatFormatting.GRAY : ChatFormatting.GREEN));
                 for (int index = 0; index < selectedPlayerSlots.size() && index < MAX_SHARED_ITEMS; index++) {

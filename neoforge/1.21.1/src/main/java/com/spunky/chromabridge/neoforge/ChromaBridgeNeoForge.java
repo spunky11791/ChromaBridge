@@ -533,7 +533,7 @@ public final class ChromaBridgeNeoForge {
                 display.setItem(INFO_SLOT, namedControl(Items.ENDER_PEARL,
                     "Selected: " + selectedPlayerSlots.size() + "/" + MAX_SHARED_ITEMS + " (click inventory items)",
                     ChatFormatting.AQUA));
-                display.setItem(SHARE_SLOT, namedControl(Items.LIME_DYE,
+                display.setItem(SHARE_SLOT, namedControl(Items.EMERALD,
                     selectedPlayerSlots.isEmpty() ? "Select items below first" : "Share Selected Items",
                     selectedPlayerSlots.isEmpty() ? ChatFormatting.GRAY : ChatFormatting.GREEN));
                 for (int index = 0; index < selectedPlayerSlots.size() && index < MAX_SHARED_ITEMS; index++) {

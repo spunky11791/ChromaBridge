@@ -371,6 +371,9 @@ final class NativeChat {
             for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
                 var modifiers = stack.getAttributeModifiers(slot);
                 if (modifiers.isEmpty()) {
+                    modifiers = stack.getItem().getAttributeModifiers(slot, stack);
+                }
+                if (modifiers.isEmpty()) {
                     continue;
                 }
                 List<List<TooltipText.Segment>> slotLines = new ArrayList<>();

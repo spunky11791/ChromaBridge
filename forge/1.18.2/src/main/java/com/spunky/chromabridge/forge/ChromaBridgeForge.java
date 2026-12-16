@@ -645,7 +645,7 @@ public final class ChromaBridgeForge {
             container.setItem(PROMPT_SLOT, namedControl(Items.ENDER_PEARL,
                 "Select items to share (" + selectedPlayerSlots.size() + "/" + MAX_SHARED_ITEMS + ")",
                 ChatFormatting.AQUA));
-            container.setItem(SHARE_SLOT, namedControl(Items.LIME_DYE,
+            container.setItem(SHARE_SLOT, namedControl(Items.EMERALD,
                 selectedPlayerSlots.isEmpty() ? "Share Selected Items" : "Share (" + selectedPlayerSlots.size() + ")",
                 selectedPlayerSlots.isEmpty() ? ChatFormatting.GRAY : ChatFormatting.GREEN));
             int previewSlot = PREVIEW_START_SLOT;
