@@ -332,9 +332,9 @@ final class NativeChat {
             } else if (path.contains("emerald")) {
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
             } else if (path.contains("diamond")) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
                 out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xAAAAAA)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
             }
             return out;
         }
