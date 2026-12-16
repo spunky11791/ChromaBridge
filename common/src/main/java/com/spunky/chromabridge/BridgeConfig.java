@@ -1,5 +1,7 @@
 package com.spunky.chromabridge;
 
+import java.util.List;
+
 public record BridgeConfig(
     String botToken,
     String channelId,
@@ -20,12 +22,17 @@ public record BridgeConfig(
     boolean enableItemSharing,
     String footerNote,
     boolean useAngleBracketChatNames,
-    boolean showServerMessages
+    boolean showServerMessages,
+    List<String> ignoredChatPrefixes
 ) {
+    public BridgeConfig {
+        ignoredChatPrefixes = List.copyOf(ignoredChatPrefixes == null ? List.of() : ignoredChatPrefixes);
+    }
+
     public static BridgeConfig defaults() {
         return new BridgeConfig(
             "", "", "", "", true, true, "en_us", 0, true,
-            true, true, true, true, false, false, false, true, "", true, false
+            true, true, true, true, false, false, false, true, "", true, false, List.of()
         );
     }
 
@@ -39,7 +46,7 @@ public record BridgeConfig(
             messageGroupWindowSeconds, value, allowUserMentions, announceConnectionStatus,
             enablePinnedStatus, showJoinLeaveMessages, showDeathMessages,
             showAdvancements, debugItemCards, enableItemSharing, footerNote, useAngleBracketChatNames,
-            showServerMessages
+            showServerMessages, ignoredChatPrefixes
         );
     }
 
@@ -49,7 +56,7 @@ public record BridgeConfig(
             messageGroupWindowSeconds, enabled,
             allowUserMentions, announceConnectionStatus, enablePinnedStatus,
             showJoinLeaveMessages, showDeathMessages, showAdvancements, debugItemCards, enableItemSharing,
-            footerNote, value, showServerMessages
+            footerNote, value, showServerMessages, ignoredChatPrefixes
         );
     }
 
@@ -59,7 +66,7 @@ public record BridgeConfig(
             messageGroupWindowSeconds, enabled, allowUserMentions,
             announceConnectionStatus, enablePinnedStatus, showJoinLeaveMessages,
             showDeathMessages, showAdvancements, debugItemCards, enableItemSharing, footerNote, useAngleBracketChatNames,
-            showServerMessages
+            showServerMessages, ignoredChatPrefixes
         );
     }
 
@@ -69,7 +76,7 @@ public record BridgeConfig(
             messageGroupWindowSeconds, enabled, allowUserMentions,
             announceConnectionStatus, enablePinnedStatus, showJoinLeaveMessages,
             showDeathMessages, showAdvancements, debugItemCards, enableItemSharing, footerNote, useAngleBracketChatNames,
-            showServerMessages
+            showServerMessages, ignoredChatPrefixes
         );
     }
 
@@ -78,7 +85,8 @@ public record BridgeConfig(
             botToken, channelId, webhookUrl, inviteUrl, enableDiscordCommand, enableShowItemCommand, defaultLanguage,
             messageGroupWindowSeconds, enabled, allowUserMentions,
             announceConnectionStatus, enablePinnedStatus, showJoinLeaveMessages, showDeathMessages,
-            showAdvancements, debugItemCards, value, footerNote, useAngleBracketChatNames, showServerMessages
+            showAdvancements, debugItemCards, value, footerNote, useAngleBracketChatNames, showServerMessages,
+            ignoredChatPrefixes
         );
     }
 
@@ -87,7 +95,7 @@ public record BridgeConfig(
             botToken, channelId, webhookUrl, inviteUrl, enableDiscordCommand, enableShowItemCommand, defaultLanguage,
             messageGroupWindowSeconds, enabled, allowUserMentions, announceConnectionStatus,
             enablePinnedStatus, showJoinLeaveMessages, showDeathMessages, showAdvancements, debugItemCards,
-            enableItemSharing, footerNote, useAngleBracketChatNames, value
+            enableItemSharing, footerNote, useAngleBracketChatNames, value, ignoredChatPrefixes
         );
     }
 

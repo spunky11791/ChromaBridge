@@ -25,6 +25,7 @@ public final class BridgeConfigStore {
         "invite_url", "enable_discord_command", "enable_showitem_command", "debug_item_cards", "enable_item_sharing",
         "use_angle_bracket_chat_names", "message_group_window_seconds", "allow_user_mentions",
         "show_join_leave_messages", "show_death_messages", "show_advancements", "show_server_messages",
+        "ignored_chat_prefixes",
         "default_language", "enabled", "announce_connection_status", "enable_pinned_status", "footer_note"
     );
     private static final Map<String, String> SECTIONS = Map.ofEntries(
@@ -43,6 +44,7 @@ public final class BridgeConfigStore {
         Map.entry("show_death_messages", "Chat & Player Events"),
         Map.entry("show_advancements", "Chat & Player Events"),
         Map.entry("show_server_messages", "Chat & Player Events"),
+        Map.entry("ignored_chat_prefixes", "Chat & Player Events"),
         Map.entry("default_language", "Server & Status"),
         Map.entry("enabled", "Server & Status"),
         Map.entry("announce_connection_status", "Server & Status"),
@@ -250,8 +252,26 @@ public final class BridgeConfigStore {
             document.getOrElse("enable_item_sharing", defaults.enableItemSharing()),
             document.getOrElse("footer_note", defaults.footerNote()),
             document.getOrElse("use_angle_bracket_chat_names", defaults.useAngleBracketChatNames()),
-            document.getOrElse("show_server_messages", defaults.showServerMessages())
+            document.getOrElse("show_server_messages", defaults.showServerMessages()),
+            readStringList(document, "ignored_chat_prefixes")
         );
+    }
+
+    private static List<String> readStringList(CommentedConfig document, String key) {
+        Object raw = document.get(key);
+        if (!(raw instanceof List<?> list) || list.isEmpty()) {
+            return List.of();
+        }
+        List<String> values = new ArrayList<>(list.size());
+        for (Object item : list) {
+            if (item instanceof String text) {
+                String trimmed = text.strip();
+                if (!trimmed.isEmpty()) {
+                    values.add(trimmed);
+                }
+            }
+        }
+        return List.copyOf(values);
     }
 
     private static void writeDefaultsAndComments(CommentedConfig document, BridgeConfig config) {
@@ -290,6 +310,8 @@ public final class BridgeConfigStore {
             "Send Minecraft player advancement notices to Discord; Minecraft's own advancement messages are unchanged.");
         set(document, "show_server_messages", config.showServerMessages(),
             "When true, forwards /say ([Server]) announcements to Discord without changing Minecraft chat.");
+        set(document, "ignored_chat_prefixes", config.ignoredChatPrefixes(),
+            "Optional list of chat header prefixes or tags (such as \"[Admin]\" or \"[Squad]\") that will never be forwarded to Discord; Minecraft chat is unchanged.");
         set(document, "debug_item_cards", config.debugItemCards(),
             "Log extra item-sharing details to the server console/log for troubleshooting. Leave false for normal play; Minecraft and Discord messages are unchanged.");
         set(document, "enable_item_sharing", config.enableItemSharing(),

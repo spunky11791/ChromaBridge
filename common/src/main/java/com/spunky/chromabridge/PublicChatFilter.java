@@ -50,6 +50,11 @@ public final class PublicChatFilter {
     }
 
     public static boolean isPublicChat(String translationKey, String formattedText, String rawText) {
+        return isPublicChat(translationKey, formattedText, rawText, List.of());
+    }
+
+    public static boolean isPublicChat(
+        String translationKey, String formattedText, String rawText, List<String> ignoredPrefixes) {
         if (translationKey != null && !translationKey.isBlank()) {
             String key = translationKey.strip().toLowerCase(Locale.ROOT);
             for (String blockedPrefix : BLOCKED_TRANSLATION_PREFIXES) {
@@ -64,6 +69,14 @@ public final class PublicChatFilter {
             for (String tag : BLOCKED_CHANNEL_TAGS) {
                 if (lowerHeader.contains(tag)) {
                     return false;
+                }
+            }
+            if (ignoredPrefixes != null) {
+                for (String prefix : ignoredPrefixes) {
+                    if (prefix != null && !prefix.isBlank()
+                        && lowerHeader.contains(prefix.strip().toLowerCase(Locale.ROOT))) {
+                        return false;
+                    }
                 }
             }
             // FTB Teams toggled party chat formats sender as "<Player @PartyName>"

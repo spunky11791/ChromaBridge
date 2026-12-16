@@ -150,7 +150,7 @@ public final class ChromaBridgeForge {
             return;
         }
         String chatKey = event.getMessage().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc ? tc.getKey() : null;
-        if (!com.spunky.chromabridge.PublicChatFilter.isPublicChat(chatKey, event.getMessage().getString(), event.getRawText())) {
+        if (!com.spunky.chromabridge.PublicChatFilter.isPublicChat(chatKey, event.getMessage().getString(), event.getRawText(), runtime.config().ignoredChatPrefixes())) {
             return;
         }
         if (runtime.config().enabled()) {

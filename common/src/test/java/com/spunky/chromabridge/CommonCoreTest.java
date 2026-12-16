@@ -319,7 +319,7 @@ final class CommonCoreTest {
             assertTrue(index + 1 < lines.length && lines[index + 1].isBlank(),
                 "Each setting must be followed by a blank line: " + lines[index]);
         }
-        assertEquals(20, settingCount, "Generated config must preserve all existing setting keys");
+        assertEquals(21, settingCount, "Generated config must preserve all existing setting keys");
     }
 
     @Test
@@ -1270,5 +1270,25 @@ final class CommonCoreTest {
             new TooltipText.Segment("C", 0x55FF55)
         )));
         assertEquals("\u001b[1;37mA\u001b[1;31mRed\u001b[1;37mB\u001b[0m\u001b[1;32mC\u001b[0m", transitions);
+    }
+
+    @Test
+    void configStoreSerializesAndLoadsIgnoredChatPrefixesInChatSection(@org.junit.jupiter.api.io.TempDir java.nio.file.Path tempDir) throws Exception {
+        java.nio.file.Path configPath = tempDir.resolve("chromabridge.toml");
+        BridgeConfigStore store = new BridgeConfigStore(configPath);
+        BridgeConfig defaults = store.load();
+        assertEquals(List.of(), defaults.ignoredChatPrefixes());
+
+        String toml = java.nio.file.Files.readString(configPath);
+        assertTrue(toml.contains("# Chat & Player Events"), toml);
+        assertTrue(toml.contains("ignored_chat_prefixes = []\n\n"), toml);
+        assertTrue(toml.indexOf("show_server_messages") < toml.indexOf("ignored_chat_prefixes"));
+        assertTrue(toml.indexOf("ignored_chat_prefixes") < toml.indexOf("# Server & Status"));
+
+        java.nio.file.Files.writeString(configPath, toml.replace(
+            "ignored_chat_prefixes = []",
+            "ignored_chat_prefixes = [\"[Squad]\", \"(VIP)\", \"  \"]"));
+        BridgeConfig reloaded = new BridgeConfigStore(configPath).load();
+        assertEquals(List.of("[Squad]", "(VIP)"), reloaded.ignoredChatPrefixes());
     }
 }

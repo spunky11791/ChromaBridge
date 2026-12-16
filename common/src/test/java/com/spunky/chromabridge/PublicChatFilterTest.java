@@ -42,4 +42,13 @@ final class PublicChatFilterTest {
         assertFalse(PublicChatFilter.isPublicChat(null, "[Whisper] RomikMEGA -> toner250z27: yo", "yo"));
         assertFalse(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky11791 @test> oh man it really still sends to discord?", "oh man it really still sends to discord?"));
     }
+
+    @Test
+    void customIgnoredPrefixesBlockMatchingHeadersWithoutBlockingPublicBodies() {
+        var custom = java.util.List.of("[Squad]", "(VIP)", "  ");
+        assertFalse(PublicChatFilter.isPublicChat("chat.type.text", "[squad] <Spunky117> flank left", "flank left", custom));
+        assertFalse(PublicChatFilter.isPublicChat(null, "(VIP) Spunky117: lounge", "lounge", custom));
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> join my [Squad]?", "join my [Squad]?", custom));
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> (VIP) pass", "(VIP) pass", custom));
+    }
 }
