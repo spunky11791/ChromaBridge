@@ -156,17 +156,21 @@ public final class ChromaBridgeFabric implements ModInitializer {
 
     private int showHelp(CommandSourceStack source) {
         MutableComponent help = Component.literal("[ChromaBridge]").withStyle(ChatFormatting.AQUA);
-        appendHelpLine(help, "/discord", "Displays the Discord invite link");
-        appendHelpLine(help, "/showitem", "Shares the item held in your hand");
-        appendHelpLine(help, "/showitems", "Opens a window to share multiple items");
-        appendHelpLine(help, "/chromabridge status", "Shows current relay and Discord status");
+        if (runtime.config().enableDiscordCommand()) {
+            appendHelpLine(help, "/discord", "Discord invite link");
+        }
+        if (runtime.config().enableShowItemCommand()) {
+            appendHelpLine(help, "/showitem", "Share held item");
+            appendHelpLine(help, "/showitems", "Opens a window to share multiple items");
+        }
+        appendHelpLine(help, "/chromabridge status", "Relay & config status");
         if (isOperator(source)) {
-            appendHelpLine(help, "/chromabridge on|off", "Enables or disables the Discord relay");
-            appendHelpLine(help, "/chromabridge itemsharing on|off", "Toggles sharing items to Discord");
-            appendHelpLine(help, "/chromabridge servermessages on|off", "Toggles relaying server /say messages");
-            appendHelpLine(help, "/chromabridge namebrackets on|off", "Toggles angle brackets on Discord names");
-            appendHelpLine(help, "/chromabridge itemdump", "Dumps inspected data for your held item");
-            appendHelpLine(help, "/chromabridge reload", "Reloads chromabridge.toml");
+            appendHelpLine(help, "/chromabridge on|off", "Toggle relay");
+            appendHelpLine(help, "/chromabridge itemsharing on|off", "Toggle item sharing");
+            appendHelpLine(help, "/chromabridge servermessages on|off", "Toggle /say relay");
+            appendHelpLine(help, "/chromabridge namebrackets on|off", "Toggle name brackets");
+            appendHelpLine(help, "/chromabridge itemdump", "Inspect held item data");
+            appendHelpLine(help, "/chromabridge reload", "Reload configuration");
         }
         source.sendSuccess(() -> help, false);
         return 1;

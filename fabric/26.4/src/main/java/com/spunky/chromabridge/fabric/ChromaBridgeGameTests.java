@@ -29,23 +29,24 @@ public final class ChromaBridgeGameTests {
             .withPermission(net.minecraft.server.permissions.PermissionSet.NO_PERMISSIONS);
         var operatorSource = helper.getLevel().getServer().createCommandSourceStack()
             .withPermission(net.minecraft.server.permissions.PermissionSet.ALL_PERMISSIONS);
-        if (root == null || discord == null || root.getChild("shareitems") == null || !discord.canUse(publicSource)
+        if (root == null || discord == null || root.getChild("itemsharing") == null || !discord.canUse(publicSource)
+            || dispatcher.getRoot().getChild("showitems") == null
             || root.getChild("discord") != null || !root.getChild("status").canUse(publicSource)
             || root.getChild("itemcards") != null
             || root.getChild("on").canUse(publicSource) || root.getChild("off").canUse(publicSource)
-            || root.getChild("shareitems").canUse(publicSource)
-            || root.getChild("shareitems").getChild("on").canUse(publicSource)
-            || root.getChild("shareitems").getChild("off").canUse(publicSource)
-            || root.getChild("mdchatname").getChild("on").canUse(publicSource)
-            || root.getChild("mdchatname").getChild("off").canUse(publicSource)
+            || root.getChild("itemsharing").canUse(publicSource)
+            || root.getChild("itemsharing").getChild("on").canUse(publicSource)
+            || root.getChild("itemsharing").getChild("off").canUse(publicSource)
+            || root.getChild("namebrackets").getChild("on").canUse(publicSource)
+            || root.getChild("namebrackets").getChild("off").canUse(publicSource)
             || root.getChild("reload").canUse(publicSource) || root.getChild("itemdump").canUse(publicSource)
             || !root.getChild("itemdump").canUse(operatorSource) || !root.getChild("on").canUse(operatorSource)
-            || !root.getChild("shareitems").canUse(operatorSource)
-            || !root.getChild("shareitems").getChild("on").canUse(operatorSource)
-            || !root.getChild("shareitems").getChild("off").canUse(operatorSource)
-            || !root.getChild("mdchatname").canUse(operatorSource) || !root.getChild("reload").canUse(operatorSource)
-            || !root.getChild("mdchatname").getChild("on").canUse(operatorSource)
-            || !root.getChild("mdchatname").getChild("off").canUse(operatorSource)) {
+            || !root.getChild("itemsharing").canUse(operatorSource)
+            || !root.getChild("itemsharing").getChild("on").canUse(operatorSource)
+            || !root.getChild("itemsharing").getChild("off").canUse(operatorSource)
+            || !root.getChild("namebrackets").canUse(operatorSource) || !root.getChild("reload").canUse(operatorSource)
+            || !root.getChild("namebrackets").getChild("on").canUse(operatorSource)
+            || !root.getChild("namebrackets").getChild("off").canUse(operatorSource)) {
             helper.fail("Fabric 26.4 command permission/mode tree differs from shared policy");
             return;
         }

@@ -3,9 +3,12 @@ package com.spunky.chromabridge.fabric;
 import com.spunky.chromabridge.BridgeConfig;
 import com.spunky.chromabridge.BridgeRuntime;
 import com.spunky.chromabridge.BridgeConfigStore;
+import com.spunky.chromabridge.ItemCard;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.entity.event.v1.ServerLivingEntityEvents;
@@ -13,16 +16,35 @@ import net.fabricmc.fabric.api.message.v1.ServerMessageEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.fabricmc.api.ModInitializer;
+import net.minecraft.ChatFormatting;
 import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.HoverEvent;
 import net.minecraft.network.chat.MutableComponent;
+import net.minecraft.network.chat.TextColor;
 import net.minecraft.network.chat.contents.TranslatableContents;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.SimpleContainer;
+import net.minecraft.world.SimpleMenuProvider;
+import net.minecraft.world.entity.player.Inventory;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.inventory.ChestMenu;
+import net.minecraft.world.inventory.ClickType;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 
 public final class ChromaBridgeFabric implements ModInitializer {
     private static final System.Logger LOGGER = System.getLogger("ChromaBridge");
+    private static final int PICKER_ROWS = 3;
+    private static final int PICKER_SLOTS = PICKER_ROWS * 9;
+    private static final int PREVIEW_START = 9;
+    private static final int MAX_SHARED_ITEMS = 9;
+    private static final int CLEAR_SLOT = 0;
+    private static final int INFO_SLOT = 4;
+    private static final int SHARE_SLOT = 8;
     private final BridgeConfigStore configStore = new BridgeConfigStore(
         FabricLoader.getInstance().getConfigDir().resolve("chromabridge.toml")
     );
@@ -108,17 +130,18 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 .requires(source -> runtime.config().enableShowItemCommand())
                 .executes(context -> shareHeldItem(context.getSource()))));
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+            dispatcher.register(Commands.literal("showitems")
+                .requires(source -> runtime.config().enableShowItemCommand())
+                .executes(context -> openItemPicker(context.getSource()))));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
             dispatcher.register(Commands.literal("chromabridge")
                 .executes(context -> showHelp(context.getSource()))
-                .then(Commands.literal("shareitem").executes(context -> shareHeldItem(context.getSource())))
-                .then(Commands.literal("status").executes(context -> {
-                    return showStatus(context.getSource());
-                }))
+                .then(Commands.literal("status").executes(context -> showStatus(context.getSource())))
                 .then(Commands.literal("on").requires(source -> source.hasPermission(2))
                     .executes(context -> setEnabled(context.getSource(), true)))
                 .then(Commands.literal("off").requires(source -> source.hasPermission(2))
                     .executes(context -> setEnabled(context.getSource(), false)))
-                .then(Commands.literal("shareitems").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("itemsharing").requires(source -> source.hasPermission(2))
                     .then(Commands.literal("on").requires(source -> source.hasPermission(2))
                         .executes(context -> setItemSharing(context.getSource(), true)))
                     .then(Commands.literal("off").requires(source -> source.hasPermission(2))
@@ -128,7 +151,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
                         .executes(context -> setServerMessages(context.getSource(), true)))
                     .then(Commands.literal("off").requires(source -> source.hasPermission(2))
                         .executes(context -> setServerMessages(context.getSource(), false))))
-                .then(Commands.literal("mdchatname").requires(source -> source.hasPermission(2))
+                .then(Commands.literal("namebrackets").requires(source -> source.hasPermission(2))
                     .then(Commands.literal("on").requires(source -> source.hasPermission(2))
                         .executes(context -> setAngleNames(context.getSource(), true)))
                     .then(Commands.literal("off").requires(source -> source.hasPermission(2))
@@ -138,7 +161,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 .then(Commands.literal("raw").executes(context -> dumpHeldItemRaw(context.getSource()))))
                 .then(Commands.literal("reload").requires(source -> source.hasPermission(2))
                     .executes(context -> reload(context.getSource())))));
-        LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 1.21.1");
+        LOGGER.log(System.Logger.Level.INFO, "ChromaBridge initialized for Fabric 1.20.1");
     }
 
     private void relayServerAnnouncement(Component message) {
@@ -155,11 +178,30 @@ public final class ChromaBridgeFabric implements ModInitializer {
     }
 
     private int showHelp(CommandSourceStack source) {
-        String help = source.hasPermission(2)
-            ? "Commands: /chromabridge status, /discord. Admin: on, off, shareitems on|off, mdchatname, itemdump, reload."
-            : "Commands: /chromabridge status, /discord.";
-        source.sendSuccess(() -> bridgeMessage(help), false);
+        MutableComponent help = Component.literal("[ChromaBridge]").withStyle(ChatFormatting.AQUA);
+        if (runtime.config().enableDiscordCommand()) {
+            appendHelpLine(help, "/discord", "Discord invite link");
+        }
+        if (runtime.config().enableShowItemCommand()) {
+            appendHelpLine(help, "/showitem", "Share held item");
+            appendHelpLine(help, "/showitems", "Opens a window to share multiple items");
+        }
+        appendHelpLine(help, "/chromabridge status", "Relay & config status");
+        if (source.hasPermission(2)) {
+            appendHelpLine(help, "/chromabridge on|off", "Toggle relay");
+            appendHelpLine(help, "/chromabridge itemsharing on|off", "Toggle item sharing");
+            appendHelpLine(help, "/chromabridge servermessages on|off", "Toggle /say relay");
+            appendHelpLine(help, "/chromabridge namebrackets on|off", "Toggle name brackets");
+            appendHelpLine(help, "/chromabridge itemdump", "Inspect held item data");
+            appendHelpLine(help, "/chromabridge reload", "Reload configuration");
+        }
+        source.sendSuccess(() -> help, false);
         return 1;
+    }
+
+    private static void appendHelpLine(MutableComponent message, String command, String description) {
+        message.append(Component.literal("\n" + command).withStyle(ChatFormatting.WHITE));
+        message.append(Component.literal(" - " + description).withStyle(ChatFormatting.AQUA));
     }
 
     private int showStatus(CommandSourceStack source) {
@@ -376,6 +418,161 @@ public final class ChromaBridgeFabric implements ModInitializer {
             source.sendFailure(Component.literal("Only players can use this command."));
             return 0;
         }
+    }
+
+    private int openItemPicker(CommandSourceStack source) {
+        if (!runtime.config().enableItemSharing()) {
+            source.sendFailure(bridgeMessage("Discord item sharing is currently disabled."));
+            return 0;
+        }
+        try {
+            ServerPlayer player = source.getPlayerOrException();
+            SimpleContainer display = new SimpleContainer(PICKER_SLOTS);
+            List<Integer> selectedPlayerSlots = new ArrayList<>();
+            Runnable refresh = () -> {
+                for (int slot = 0; slot < PICKER_SLOTS; slot++) {
+                    display.setItem(slot, ItemStack.EMPTY);
+                }
+                display.setItem(CLEAR_SLOT, namedControl(Items.BARRIER, "Clear Selection", ChatFormatting.RED));
+                display.setItem(INFO_SLOT, namedControl(Items.ENDER_PEARL,
+                    "Selected: " + selectedPlayerSlots.size() + "/" + MAX_SHARED_ITEMS + " (click inventory items)",
+                    ChatFormatting.AQUA));
+                display.setItem(SHARE_SLOT, namedControl(Items.LIME_DYE,
+                    selectedPlayerSlots.isEmpty() ? "Select items below first" : "Share Selected Items",
+                    selectedPlayerSlots.isEmpty() ? ChatFormatting.GRAY : ChatFormatting.GREEN));
+                for (int index = 0; index < selectedPlayerSlots.size() && index < MAX_SHARED_ITEMS; index++) {
+                    ItemStack invStack = player.getInventory().getItem(selectedPlayerSlots.get(index));
+                    display.setItem(PREVIEW_START + index, invStack.isEmpty() ? ItemStack.EMPTY : invStack.copy());
+                }
+            };
+            refresh.run();
+            player.openMenu(new SimpleMenuProvider(
+                (containerId, playerInventory, viewer) -> new ChestMenu(MenuType.GENERIC_9x3, containerId,
+                    playerInventory, display, PICKER_ROWS) {
+                    @Override
+                    public ItemStack quickMoveStack(Player quickPlayer, int index) {
+                        return ItemStack.EMPTY;
+                    }
+
+                    @Override
+                    public void clicked(int slotId, int button, ClickType clickType, Player clickPlayer) {
+                        if (slotId < 0 || clickType == ClickType.THROW || clickType == ClickType.CLONE
+                            || clickType == ClickType.SWAP || clickType == ClickType.QUICK_CRAFT) {
+                            return;
+                        }
+                        if (slotId == CLEAR_SLOT) {
+                            selectedPlayerSlots.clear();
+                            refresh.run();
+                            broadcastChanges();
+                            return;
+                        }
+                        if (slotId == SHARE_SLOT) {
+                            List<ItemStack> chosen = new ArrayList<>();
+                            for (int invSlot : selectedPlayerSlots) {
+                                ItemStack stack = player.getInventory().getItem(invSlot);
+                                if (!stack.isEmpty()) {
+                                    chosen.add(stack.copy());
+                                }
+                            }
+                            player.closeContainer();
+                            if (!chosen.isEmpty()) {
+                                shareItemStacks(player, chosen);
+                            }
+                            return;
+                        }
+                        if (slotId >= PREVIEW_START && slotId < PREVIEW_START + MAX_SHARED_ITEMS) {
+                            int previewIndex = slotId - PREVIEW_START;
+                            if (previewIndex < selectedPlayerSlots.size()) {
+                                selectedPlayerSlots.remove(previewIndex);
+                                refresh.run();
+                                broadcastChanges();
+                            }
+                            return;
+                        }
+                        if (slotId >= PICKER_SLOTS && slotId < slots.size()) {
+                            var menuSlot = slots.get(slotId);
+                            if (menuSlot.container instanceof Inventory) {
+                                int invSlot = menuSlot.getContainerSlot();
+                                ItemStack invStack = player.getInventory().getItem(invSlot);
+                                if (!invStack.isEmpty()) {
+                                    int existing = selectedPlayerSlots.indexOf(invSlot);
+                                    if (existing >= 0) {
+                                        selectedPlayerSlots.remove(existing);
+                                    } else if (selectedPlayerSlots.size() < MAX_SHARED_ITEMS) {
+                                        selectedPlayerSlots.add(invSlot);
+                                    }
+                                    refresh.run();
+                                    broadcastChanges();
+                                }
+                            }
+                        }
+                    }
+                },
+                Component.literal("Share Items")));
+            return 1;
+        } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
+            source.sendFailure(bridgeMessage("Only players can use this command."));
+            return 0;
+        }
+    }
+
+    private boolean shareItemStacks(ServerPlayer player, List<ItemStack> stacks) {
+        List<ItemStack> validStacks = new ArrayList<>();
+        List<ItemCard> cards = new ArrayList<>();
+        for (ItemStack stack : stacks) {
+            if (stack == null || stack.isEmpty()) {
+                continue;
+            }
+            ItemCard card = NativeChat.card(stack, player);
+            if (card != null) {
+                validStacks.add(stack);
+                cards.add(card);
+            }
+        }
+        if (cards.isEmpty()) {
+            player.sendSystemMessage(bridgeMessage("Could not read the selected item."));
+            return false;
+        }
+        String discordText = cards.stream().map(card -> "[" + card.title() + "]").collect(Collectors.joining(" "));
+        if (runtime.config().hasDiscordCredentials() && runtime.config().enabled() && !runtime.sendPlayerMessage(NativeChat.displayName(player), player.getGameProfile().getName(),
+            player.getUUID(), discordText, cards)) {
+            player.sendSystemMessage(bridgeMessage("Could not send the item to Discord."));
+            return false;
+        }
+        MutableComponent broadcast = Component.literal("<" + player.getGameProfile().getName() + "> ");
+        for (int index = 0; index < validStacks.size(); index++) {
+            if (index > 0) {
+                broadcast.append(Component.literal(" "));
+            }
+            ItemStack sharedStack = validStacks.get(index);
+            ItemCard card = cards.get(index);
+            String plainTitle = stripOuterBrackets(sharedStack.getHoverName().getString());
+            MutableComponent linked = Component.literal("[" + plainTitle + "]").withStyle(style -> style
+                .withColor(TextColor.fromRgb(card.rarityRgb()))
+                .withHoverEvent(new HoverEvent(HoverEvent.Action.SHOW_ITEM,
+                    new HoverEvent.ItemStackInfo(sharedStack))));
+            broadcast.append(linked);
+        }
+        MinecraftServer current = player.getServer();
+        if (current != null) {
+            current.getPlayerList().broadcastSystemMessage(broadcast, false);
+        }
+        return true;
+    }
+
+    private static String stripOuterBrackets(String value) {
+        String trimmed = value == null ? "" : value.strip();
+        while (trimmed.length() >= 2 && trimmed.startsWith("[") && trimmed.endsWith("]")) {
+            trimmed = trimmed.substring(1, trimmed.length() - 1).strip();
+        }
+        return trimmed;
+    }
+
+    private static ItemStack namedControl(net.minecraft.world.item.Item item, String label, ChatFormatting color) {
+        ItemStack stack = new ItemStack(item);
+        stack.setHoverName(Component.literal(label)
+            .withStyle(style -> style.withItalic(false).withColor(color)));
+        return stack;
     }
 
     private int shareHeldItem(CommandSourceStack source) {
