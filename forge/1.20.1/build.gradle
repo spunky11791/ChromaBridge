@@ -68,7 +68,7 @@ def configurePrivateRelocations = { task ->
     task.relocate 'club.minnced', 'com.spunky.chromabridge.shaded.club.minnced'
     task.relocate 'com.electronwill', 'com.spunky.chromabridge.shaded.electronwill'
     task.relocate 'com.fasterxml', 'com.spunky.chromabridge.shaded.fasterxml'
-    task.relocate 'com.google', 'com.spunky.chromabridge.shaded.google'
+    task.relocate 'com.google.protobuf', 'com.spunky.chromabridge.shaded.google.protobuf'
     task.relocate 'com.neovisionaries', 'com.spunky.chromabridge.shaded.neovisionaries'
     task.relocate 'com.vdurmont', 'com.spunky.chromabridge.shaded.vdurmont'
     task.relocate 'gnu.trove', 'com.spunky.chromabridge.shaded.trove'
