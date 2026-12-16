@@ -11,6 +11,8 @@ final class PublicChatFilterTest {
         assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> hello everyone", "hello everyone"));
         assertTrue(PublicChatFilter.isPublicChat(null, "[Player] hey guys", "hey guys"));
         assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> wanna join my [Party]?", "wanna join my [Party]?"));
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> [WTS] diamond pick", "[WTS] diamond pick"));
+        assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<Spunky117> [Colony] recruiting builders!", "[Colony] recruiting builders!"));
         assertTrue(PublicChatFilter.isPublicChat("chat.type.text", "<RomikMEGA> [Soulrender]", "[Soulrender]"));
     }
 
@@ -21,6 +23,9 @@ final class PublicChatFilterTest {
         assertFalse(PublicChatFilter.isPublicChat("commands.message.display.incoming", "RomikMEGA whispers to you: hi", "hi"));
         assertFalse(PublicChatFilter.isPublicChat("commands.message.display.outgoing", "You whisper to toner250z27: hi", "hi"));
         assertFalse(PublicChatFilter.isPublicChat("ftbteams.message.party", "[Party] RomikMEGA: hi", "hi"));
+        assertFalse(PublicChatFilter.isPublicChat("com.minecolonies.coremod.chat.colony", "[Colony] Mayor: build wall", "build wall"));
+        assertFalse(PublicChatFilter.isPublicChat("minecolonies.chat.colony", "[Colony] Mayor: build wall", "build wall"));
+        assertFalse(PublicChatFilter.isPublicChat("towntalk.chat.local", "(Local) <Spunky117> hey", "hey"));
     }
 
     @Test
@@ -28,6 +33,10 @@ final class PublicChatFilterTest {
         assertFalse(PublicChatFilter.isPublicChat(null, "[Party] <RomikMEGA> секрет", "секрет"));
         assertFalse(PublicChatFilter.isPublicChat("chat.type.text", "[Team] <toner250z27> secret", "secret"));
         assertFalse(PublicChatFilter.isPublicChat(null, "[Colony] Mayor: build wall", "build wall"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "(Colony) Mayor: build wall", "build wall"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Town] Mayor: [WTS] stone", "[WTS] stone"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "(Local) <Spunky117> nearby?", "nearby?"));
+        assertFalse(PublicChatFilter.isPublicChat(null, "[Proximity] <Spunky117> nearby?", "nearby?"));
         assertFalse(PublicChatFilter.isPublicChat(null, "[Guild] Officer: raid at 8", "raid at 8"));
         assertFalse(PublicChatFilter.isPublicChat(null, "[Staff] Admin: check player", "check player"));
         assertFalse(PublicChatFilter.isPublicChat(null, "[Whisper] RomikMEGA -> toner250z27: yo", "yo"));

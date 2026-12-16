@@ -8,7 +8,10 @@ public final class PublicChatFilter {
     private static final List<String> BLOCKED_TRANSLATION_PREFIXES = List.of(
         "chat.type.team.",
         "commands.message.display.",
-        "ftbteams."
+        "ftbteams.",
+        "com.minecolonies.coremod.chat.",
+        "minecolonies.chat.",
+        "towntalk."
     );
 
     private static final List<String> BLOCKED_CHANNEL_TAGS = List.of(
@@ -19,17 +22,28 @@ public final class PublicChatFilter {
         "[guild]",
         "[clan]",
         "[colony]",
+        "[town]",
         "[officer]",
         "[staff]",
         "[admin]",
         "[mod]",
         "[local]",
+        "[proximity]",
         "[whisper]",
         "[pm]",
         "[dm]",
         "(party)",
         "(team)",
-        "(whisper)"
+        "(guild)",
+        "(clan)",
+        "(colony)",
+        "(town)",
+        "(staff)",
+        "(local)",
+        "(proximity)",
+        "(whisper)",
+        "(pm)",
+        "(dm)"
     );
 
     private PublicChatFilter() {
