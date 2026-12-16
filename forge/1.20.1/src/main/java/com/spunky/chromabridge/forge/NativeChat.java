@@ -348,6 +348,66 @@ final class NativeChat {
         return lines;
     }
 
+    private static final java.util.UUID BASE_ATTACK_DAMAGE_UUID =
+        java.util.UUID.fromString("CB3F55D3-645C-4F38-A497-9C13A33DB5CF");
+    private static final java.util.UUID BASE_ATTACK_SPEED_UUID =
+        java.util.UUID.fromString("FA233E1C-4180-4865-B01B-BCCE9785ACA3");
+
+    static List<List<TooltipText.Segment>> attributeLines(ItemStack stack) {
+        List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        try {
+            for (net.minecraft.world.entity.EquipmentSlot slot : net.minecraft.world.entity.EquipmentSlot.values()) {
+                var modifiers = stack.getAttributeModifiers(slot);
+                if (modifiers.isEmpty()) {
+                    continue;
+                }
+                List<List<TooltipText.Segment>> slotLines = new ArrayList<>();
+                for (var entry : modifiers.entries()) {
+                    var attribute = entry.getKey();
+                    var modifier = entry.getValue();
+                    double amount = modifier.getAmount();
+                    if (amount == 0.0) {
+                        continue;
+                    }
+                    boolean isBase = false;
+                    double displayed = amount;
+                    if (modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION) {
+                        if (BASE_ATTACK_DAMAGE_UUID.equals(modifier.getId())) {
+                            displayed += 1.0;
+                            isBase = true;
+                        } else if (BASE_ATTACK_SPEED_UUID.equals(modifier.getId())) {
+                            displayed += 4.0;
+                            isBase = true;
+                        }
+                    }
+                    String attrName = Component.translatable(attribute.getDescriptionId()).getString();
+                    if (isBase) {
+                        slotLines.add(List.of(new TooltipText.Segment(
+                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x55FF55)));
+                    } else {
+                        double scaled = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION
+                            ? (attribute.getDescriptionId().equals("attribute.name.generic.knockback_resistance") ? displayed * 10.0 : displayed)
+                            : displayed * 100.0;
+                        String suffix = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION
+                            && !attribute.getDescriptionId().equals("attribute.name.generic.knockback_resistance") ? "" : "%";
+                        String sign = scaled > 0.0 ? "+" : "";
+                        int color = scaled > 0.0 ? 0x5555FF : 0xFF5555;
+                        slotLines.add(List.of(new TooltipText.Segment(
+                            sign + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(scaled) + suffix + " " + attrName, color)));
+                    }
+                }
+                if (!slotLines.isEmpty()) {
+                    lines.add(List.of(new TooltipText.Segment(
+                        Component.translatable("item.modifiers." + slot.getName()).getString(), 0xAAAAAA)));
+                    lines.addAll(slotLines);
+                }
+            }
+        } catch (RuntimeException | LinkageError exception) {
+            warn("attributes", stack, exception);
+        }
+        return lines;
+    }
+
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
         return tag == null ? List.of()

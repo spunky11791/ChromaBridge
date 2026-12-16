@@ -57,6 +57,7 @@ public final class ItemRarity {
             case "uncommon" -> new Result("Uncommon", 0x55FF55);
             case "rare" -> new Result("Rare", 0x5555FF);
             case "epic" -> new Result("Epic", 0xBB55FF);
+            case "aether.loot" -> new Result("Aether Loot", 0x55FF55);
             default -> new Result(title(rarityName), 0xAAAAAA);
         };
     }
@@ -136,7 +137,11 @@ public final class ItemRarity {
         if (value == null || value.isBlank()) {
             return "Common";
         }
-        String lower = value.strip().replace('_', ' ').toLowerCase(Locale.ROOT);
+        String trimmed = value.strip();
+        if ("aether.loot".equalsIgnoreCase(trimmed)) {
+            return "Aether Loot";
+        }
+        String lower = trimmed.replace('_', ' ').toLowerCase(Locale.ROOT);
         return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
     }
 }

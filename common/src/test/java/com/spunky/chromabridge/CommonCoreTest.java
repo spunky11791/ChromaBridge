@@ -1291,4 +1291,15 @@ final class CommonCoreTest {
         BridgeConfig reloaded = new BridgeConfigStore(configPath).load();
         assertEquals(List.of("[Squad]", "(VIP)"), reloaded.ignoredChatPrefixes());
     }
+
+    @Test
+    void aetherLootRarityResolvesToAetherLootGreen() {
+        ItemRarity.Result vanilla = ItemRarity.vanilla("aether.loot", null);
+        assertEquals("Aether Loot", vanilla.name());
+        assertEquals(0x55FF55, vanilla.rgb());
+
+        ItemRarity.Result resolved = ItemRarity.resolve(null, null, null, "aether.loot", 0x55FF55, false);
+        assertEquals("Aether Loot", resolved.name());
+        assertEquals(0x55FF55, resolved.rgb());
+    }
 }

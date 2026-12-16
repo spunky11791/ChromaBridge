@@ -29,6 +29,7 @@ final class ItemInspector {
         if (incompleteTooltip) {
             lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         }
+        lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
 
