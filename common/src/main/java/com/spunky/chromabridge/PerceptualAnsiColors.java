@@ -1,19 +1,47 @@
 package com.spunky.chromabridge;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Map;
 
 public final class PerceptualAnsiColors {
     private static final int VISIBLE_GRAY = 0xAAAAAA;
+    private static final int MAX_CACHE_ENTRIES = 2048;
     private static final int[] PALETTE = {
         0xFF5555, 0x55FF55, 0xFFFF55, 0x5555FF, 0xFF55FF, 0x55FFFF, VISIBLE_GRAY, 0xFFFFFF
     };
+    private static final Lab[] PALETTE_LAB = new Lab[PALETTE.length];
+    private static final Map<Integer, Integer> CACHE = Collections.synchronizedMap(
+        new LinkedHashMap<>(256, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<Integer, Integer> eldest) {
+                return size() > MAX_CACHE_ENTRIES;
+            }
+        });
+
+    static {
+        for (int i = 0; i < PALETTE.length; i++) {
+            PALETTE_LAB[i] = toLab(PALETTE[i]);
+        }
+    }
 
     private PerceptualAnsiColors() {
     }
 
     public static int nearestVisibleRgb(int rgb) {
         int color = rgb & 0xFFFFFF;
+        Integer cached = CACHE.get(color);
+        if (cached != null) {
+            return cached;
+        }
+        int nearest = computeNearestVisibleRgb(color);
+        CACHE.put(color, nearest);
+        return nearest;
+    }
+
+    static int computeNearestVisibleRgb(int color) {
         Lab source = toLab(color);
         double chroma = Math.hypot(source.redGreen(), source.yellowBlue());
         if (chroma < 16.0 && source.lightness() < 28.0) {
@@ -21,12 +49,13 @@ public final class PerceptualAnsiColors {
         }
         int nearest = VISIBLE_GRAY;
         double nearestDistance = Double.POSITIVE_INFINITY;
-        for (int candidate : PALETTE) {
+        for (int i = 0; i < PALETTE.length; i++) {
+            int candidate = PALETTE[i];
             boolean neutralCandidate = candidate == VISIBLE_GRAY || candidate == 0xFFFFFF;
             if (chroma >= 16.0 && neutralCandidate) {
                 continue;
             }
-            Lab target = toLab(candidate);
+            Lab target = PALETTE_LAB[i];
             double lightness = (source.lightness() - target.lightness()) * 0.45;
             double redGreen = source.redGreen() - target.redGreen();
             double yellowBlue = source.yellowBlue() - target.yellowBlue();

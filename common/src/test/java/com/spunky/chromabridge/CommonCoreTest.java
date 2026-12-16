@@ -1217,4 +1217,58 @@ final class CommonCoreTest {
             .map(line -> TooltipText.plain(List.of(line))).toList();
         assertEquals(List.of("Stored: 0/1M FE", "Max I/O: 4k FE/t"), reactorLines);
     }
+
+    @Test
+    void perceptualAnsiColorsCacheMatchesUncachedComputation() {
+        int[] samples = {
+            0x000000, 0x111111, 0x555555, 0xAAAAAA, 0xFFFFFF,
+            0xFF5555, 0x55FF55, 0xFFFF55, 0x5555FF, 0xFF55FF, 0x55FFFF,
+            0xE67E22, 0x2ECC71, 0xD9CF43, 0xFF123456
+        };
+        for (int pass = 0; pass < 2; pass++) {
+            for (int sample : samples) {
+                assertEquals(
+                    PerceptualAnsiColors.computeNearestVisibleRgb(sample & 0xFFFFFF),
+                    PerceptualAnsiColors.nearestVisibleRgb(sample));
+            }
+        }
+    }
+
+    @Test
+    void discordTextEmojiCachingAndSegmentationRemainIdentical() {
+        var emojis = List.of(
+            new DiscordText.CustomEmoji("pog", "111", false),
+            new DiscordText.CustomEmoji("pogchamp", "222", true)
+        );
+        assertEquals("<a:pogchamp:222> <:pog:111> :unknown:",
+            DiscordText.replaceCustomAliases(":pogchamp: :pog: :unknown:", emojis));
+        assertEquals("<:pog:111> <a:pogchamp:222>",
+            DiscordText.replaceCustomAliases(":POG: :PogChamp:", emojis));
+
+        var segments = DiscordText.fromDiscord("hi <:pog:111> \uD83D\uDE00");
+        assertEquals(List.of(
+            new DiscordText.Segment("hi ", null),
+            new DiscordText.Segment(":pog:", "pog"),
+            new DiscordText.Segment(" ", null),
+            new DiscordText.Segment(":grinning:", "grinning")
+        ), segments);
+    }
+
+    @Test
+    void tooltipTextCoalescesSameAnsiColorSegmentsAndPreservesTransitions() {
+        String coalesced = TooltipText.ansi(List.of(List.of(
+            new TooltipText.Segment("Hello ", 0xFFFFFF),
+            new TooltipText.Segment("World", -1),
+            new TooltipText.Segment("!", 0x555555)
+        )));
+        assertEquals("\u001b[1;37mHello World!\u001b[0m", coalesced);
+
+        String transitions = TooltipText.ansi(List.of(List.of(
+            new TooltipText.Segment("A", 0xFFFFFF),
+            new TooltipText.Segment("§cRed§r", 0xFFFFFF),
+            new TooltipText.Segment("B", 0xFFFFFF),
+            new TooltipText.Segment("C", 0x55FF55)
+        )));
+        assertEquals("\u001b[1;37mA\u001b[1;31mRed\u001b[1;37mB\u001b[0m\u001b[1;32mC\u001b[0m", transitions);
+    }
 }

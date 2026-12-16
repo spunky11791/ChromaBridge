@@ -37,10 +37,14 @@ public final class TooltipText {
             if (text.length() > 0) {
                 text.append('\n');
             }
+            String activeCode = null;
             for (Segment segment : line) {
                 if (!segment.text().isEmpty()) {
-                    appendAnsi(text, segment);
+                    activeCode = appendAnsi(text, segment, activeCode);
                 }
+            }
+            if (activeCode != null) {
+                text.append(ANSI_RESET);
             }
         }
         return text.toString();
@@ -54,32 +58,38 @@ public final class TooltipText {
         return ansi(lines == null ? List.of() : lines.stream().map(Line::segments).toList());
     }
 
-    private static void appendAnsi(StringBuilder output, Segment segment) {
+    private static String appendAnsi(StringBuilder output, Segment segment, String activeCode) {
         String value = humanizeTranslationKeys(segment.text());
         int baseRgb = segment.rgb() < 0 ? 0xFFFFFF : segment.rgb();
-        int activeRgb = baseRgb;
-        output.append("\u001b[").append(AnsiText.colorCode(activeRgb)).append('m');
+        String baseCode = AnsiText.colorCode(baseRgb);
+        if (!baseCode.equals(activeCode)) {
+            if (activeCode != null) {
+                output.append(ANSI_RESET);
+            }
+            output.append("\u001b[").append(baseCode).append('m');
+            activeCode = baseCode;
+        }
         for (int index = 0; index < value.length(); index++) {
             char current = value.charAt(index);
             if (current == '\u00a7' && index + 1 < value.length()) {
                 char code = Character.toLowerCase(value.charAt(index + 1));
                 HexColor hexColor = hexColor(value, index);
                 if (hexColor != null) {
-                    activeRgb = hexColor.rgb();
-                    output.append("\u001b[").append(AnsiText.colorCode(activeRgb)).append('m');
+                    activeCode = AnsiText.colorCode(hexColor.rgb());
+                    output.append("\u001b[").append(activeCode).append('m');
                     index = hexColor.endIndex();
                     continue;
                 }
                 Integer legacyRgb = legacyColor(code);
                 if (legacyRgb != null) {
-                    activeRgb = legacyRgb;
-                    output.append("\u001b[").append(AnsiText.colorCode(activeRgb)).append('m');
+                    activeCode = AnsiText.colorCode(legacyRgb);
+                    output.append("\u001b[").append(activeCode).append('m');
                     index++;
                     continue;
                 }
                 if (code == 'r') {
-                    activeRgb = baseRgb;
-                    output.append("\u001b[").append(AnsiText.colorCode(activeRgb)).append('m');
+                    activeCode = baseCode;
+                    output.append("\u001b[").append(activeCode).append('m');
                     index++;
                     continue;
                 }
@@ -90,7 +100,7 @@ public final class TooltipText {
             }
             output.append(current);
         }
-        output.append(ANSI_RESET);
+        return activeCode;
     }
 
     private static String stripFormatting(String value) {

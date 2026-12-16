@@ -2,7 +2,9 @@ package com.spunky.chromabridge;
 
 import java.util.ArrayList;
 import java.util.Collection;
+import java.util.Collections;
 import java.util.Comparator;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -40,6 +42,17 @@ public final class DiscordText {
     private static final Pattern DISCORD_CUSTOM = Pattern.compile("<a?:([A-Za-z0-9_]{2,32}):\\d+>");
     private static final Pattern CUSTOM_MARKER = Pattern.compile("\\uE000([A-Za-z0-9_]{2,32})\\uE001");
     private static final Pattern SHORTCODE = Pattern.compile(":([A-Za-z0-9_+|\\-]{1,64}):");
+    private static final Pattern MARKER_OR_SHORTCODE = Pattern.compile(CUSTOM_MARKER.pattern() + "|" + SHORTCODE.pattern());
+    private static final int MAX_ALIAS_CACHE_ENTRIES = 32;
+    private static final Map<List<CustomEmoji>, AliasIndex> ALIAS_CACHE = Collections.synchronizedMap(
+        new LinkedHashMap<>(16, 0.75f, true) {
+            @Override
+            protected boolean removeEldestEntry(Map.Entry<List<CustomEmoji>, AliasIndex> eldest) {
+                return size() > MAX_ALIAS_CACHE_ENTRIES;
+            }
+        });
+
+    private record AliasIndex(Map<String, CustomEmoji> aliases, List<String> sortedNames) { }
 
     private DiscordText() { }
 
@@ -51,10 +64,13 @@ public final class DiscordText {
         if (text == null || text.isEmpty() || customEmojis == null || customEmojis.isEmpty()) {
             return text == null ? "" : text;
         }
-        Map<String, CustomEmoji> aliases = customEmojis.stream().filter(Objects::nonNull)
-            .collect(java.util.stream.Collectors.toMap(
-                emoji -> emoji.name().toLowerCase(Locale.ROOT), emoji -> emoji, (first, ignored) -> first));
-        List<String> names = aliases.keySet().stream().sorted(Comparator.comparingInt(String::length).reversed()).toList();
+        List<CustomEmoji> key = customEmojis.stream().filter(Objects::nonNull).toList();
+        if (key.isEmpty()) {
+            return text;
+        }
+        AliasIndex aliasIndex = aliasIndexFor(key);
+        Map<String, CustomEmoji> aliases = aliasIndex.aliases();
+        List<String> names = aliasIndex.sortedNames();
         StringBuilder output = new StringBuilder(text.length());
         for (int index = 0; index < text.length();) {
             CustomEmoji match = null;
@@ -93,7 +109,7 @@ public final class DiscordText {
         customMatcher.appendTail(marked);
         String aliased = EmojiParser.parseToAliases(marked.toString());
         List<Segment> segments = new ArrayList<>();
-        Matcher matcher = Pattern.compile(CUSTOM_MARKER.pattern() + "|" + SHORTCODE.pattern()).matcher(aliased);
+        Matcher matcher = MARKER_OR_SHORTCODE.matcher(aliased);
         int cursor = 0;
         while (matcher.find()) {
             String name = matcher.group(1) != null ? matcher.group(1) : matcher.group(2);
@@ -119,6 +135,20 @@ public final class DiscordText {
             result.append(segment.text());
         }
         return result.toString();
+    }
+
+    private static AliasIndex aliasIndexFor(List<CustomEmoji> key) {
+        AliasIndex cached = ALIAS_CACHE.get(key);
+        if (cached != null) {
+            return cached;
+        }
+        Map<String, CustomEmoji> aliases = key.stream().collect(java.util.stream.Collectors.toMap(
+            emoji -> emoji.name().toLowerCase(Locale.ROOT), emoji -> emoji, (first, ignored) -> first));
+        List<String> sortedNames = aliases.keySet().stream()
+            .sorted(Comparator.comparingInt(String::length).reversed()).toList();
+        AliasIndex built = new AliasIndex(Map.copyOf(aliases), sortedNames);
+        ALIAS_CACHE.put(key, built);
+        return built;
     }
 
     private static void addText(List<Segment> segments, String text) {
