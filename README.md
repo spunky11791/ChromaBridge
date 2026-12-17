@@ -29,7 +29,7 @@ Setup
 1. Drop it on your server
 
 1. Grab the ChromaBridge JAR that matches your server's loader and Minecraft version.
-2. Put it in your server's mods folder. If you're on Fabric (1.20.1, 1.21.1, or 26.4), make sure Fabric API is in there too.
+2. Put it in your server's mods folder. If you're on Fabric 1.20.1 or 1.21.1, make sure Fabric API is in there too (Fabric 26.4 already has what it needs bundled in).
 3. Boot the server once so it generates config/chromabridge.toml.
 If you only want in-game hoverable item links and don't care about Discord integration yet, you're already done—leave bot_token and channel_id blank and /showitem / /showitems will still work.
 
@@ -75,7 +75,7 @@ Commands
 
 Everyone
 
-• /showitem — Links whatever you're holding (or your off-hand if your main hand is empty) in chat and posts a matching item card to Discord. Chat shortcuts ([item], [hand], [offhand], [helmet], [chestplate], [leggings], [boots], [curios], [trinkets]) and inventory link hotkeys (like Quark or Apotheosis) work the same way.
+• /showitem — Links whatever you're holding (or your off-hand if your main hand is empty) in chat and posts a matching item card to Discord.
 • /showitems — Opens a 9-slot chest window where you can drop up to 9 items and share them all at once.
 • /discord — Shows your server's Discord invite link in-game if you've set invite_url in the config. Doesn't post anything to Discord.
 • /chromabridge — Lists available commands in-game.
