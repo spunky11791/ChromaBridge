@@ -45,13 +45,15 @@ final class ItemInspector {
             lines = TooltipMerge.merge(lines, TrinketLinks.tooltipLines(stack, player));
         }
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
+        var zenithLines = NativeChat.zenithFallback(stack);
+        lines = TooltipMerge.merge(lines, zenithLines);
         lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.prominentArmorSetFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
         if (!hasContainerItemLines(lines)) {
             lines = TooltipMerge.merge(lines, NativeChat.containerSummary(stack));
         }
-        lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack, !zenithLines.isEmpty()));
         lines = TooltipMerge.merge(lines, List.of());
         lines = PerceptualAnsiColors.mapSegments(lines);
 

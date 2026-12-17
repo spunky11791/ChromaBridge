@@ -274,9 +274,12 @@ final class NativeChat {
                     return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
                 }
             }
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             // Some mods hook ItemTooltipCallback with client-only classes; fall back to Item.appendHoverText directly.
-            warn("tooltip", stack, exception);
+            warn("tooltip", stack, failure);
             appendHoverTextFallback(stack, player, lines);
         }
         if (lines.size() <= 1) {
@@ -289,7 +292,10 @@ final class NativeChat {
         List<Component> raw = new ArrayList<>();
         try {
             stack.getItem().appendHoverText(stack, player == null ? null : player.level(), raw, TooltipFlag.Default.NORMAL);
-        } catch (RuntimeException | LinkageError inner) {
+        } catch (Throwable inner) {
+            if (inner instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             warn("appendHoverText", stack, inner);
         }
         for (Component line : raw) {
@@ -450,7 +456,10 @@ final class NativeChat {
                 }
             }
             return out;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         return List.of();
     }
@@ -466,7 +475,10 @@ final class NativeChat {
                 return List.of(List.of(new TooltipText.Segment(
                     Component.translatable("item.held.two_handed").getString(), 0xAAAAAA)));
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         return List.of();
     }
@@ -504,7 +516,10 @@ final class NativeChat {
                 }
             }
             return out;
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         return List.of();
     }
@@ -572,6 +587,7 @@ final class NativeChat {
                             desc = desc.replace("{impact_range}", formatSpellNum(rad));
                         }
                     }
+                    desc = substituteSpellImpacts(desc, spell, spellClass, stack);
                     out.add(List.of(new TooltipText.Segment("  " + desc, 0xAAAAAA)));
                 }
                 boolean instant = Boolean.TRUE.equals(helperClass.getMethod("isInstant", spellClass).invoke(null, spell));
@@ -614,11 +630,124 @@ final class NativeChat {
                 }
                 return;
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         if (!desc.isEmpty()) {
             out.add(List.of(new TooltipText.Segment("  " + desc, 0xAAAAAA)));
         }
+    }
+
+    private static String substituteSpellImpacts(String desc, Object spell, Class<?> spellClass, ItemStack stack) {
+        try {
+            Object spellSchool = spellClass.getField("school").get(spell);
+            Object impactsObj = spellClass.getField("impact").get(spell);
+            if (!(impactsObj instanceof Object[] impacts) || impacts.length == 0) {
+                return desc;
+            }
+            List<Double> damages = new ArrayList<>();
+            List<Double> heals = new ArrayList<>();
+            for (Object impact : impacts) {
+                if (impact == null) {
+                    continue;
+                }
+                Object impactSchool = impact.getClass().getField("school").get(impact);
+                if (impactSchool == null) {
+                    impactSchool = spellSchool;
+                }
+                Object action = impact.getClass().getField("action").get(impact);
+                if (action == null) {
+                    continue;
+                }
+                float minPower = action.getClass().getField("min_power").getFloat(action);
+                double basePower = Math.max(itemSchoolPower(stack, impactSchool), minPower);
+                Object typeObj = action.getClass().getField("type").get(action);
+                String typeName = typeObj == null ? "" : typeObj.toString();
+                if ("DAMAGE".equals(typeName)) {
+                    Object dmg = action.getClass().getField("damage").get(action);
+                    if (dmg != null) {
+                        float coeff = dmg.getClass().getField("spell_power_coefficient").getFloat(dmg);
+                        damages.add(basePower * coeff);
+                    }
+                } else if ("HEAL".equals(typeName)) {
+                    Object heal = action.getClass().getField("heal").get(action);
+                    if (heal != null) {
+                        float coeff = heal.getClass().getField("spell_power_coefficient").getFloat(heal);
+                        heals.add(basePower * coeff);
+                    }
+                } else if ("STATUS_EFFECT".equals(typeName)) {
+                    Object se = action.getClass().getField("status_effect").get(action);
+                    if (se != null) {
+                        int amp = se.getClass().getField("amplifier").getInt(se) + 1;
+                        float dur = se.getClass().getField("duration").getFloat(se);
+                        desc = desc.replace("{effect_amplifier}", Integer.toString(amp))
+                            .replace("{effect_duration}", formatSpellNum(dur));
+                    }
+                } else if ("TELEPORT".equals(typeName)) {
+                    Object tp = action.getClass().getField("teleport").get(action);
+                    if (tp != null) {
+                        Object fwd = tp.getClass().getField("forward").get(tp);
+                        if (fwd != null) {
+                            float dist = fwd.getClass().getField("distance").getFloat(fwd);
+                            desc = desc.replace("{teleport_distance}", formatSpellNum(dist));
+                        }
+                    }
+                }
+            }
+            desc = replaceSpellTokenList(desc, "damage", damages);
+            desc = replaceSpellTokenList(desc, "heal", heals);
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return desc;
+    }
+
+    private static double itemSchoolPower(ItemStack stack, Object school) {
+        if (school == null) {
+            return 0.0;
+        }
+        try {
+            Object attrObj = school.getClass().getField("attribute").get(school);
+            if (!(attrObj instanceof net.minecraft.world.entity.ai.attributes.Attribute targetAttr)) {
+                return 0.0;
+            }
+            double total = "attribute.name.generic.attack_damage".equals(targetAttr.getDescriptionId()) ? 1.0 : 0.0;
+            for (net.minecraft.world.entity.EquipmentSlot slot : new net.minecraft.world.entity.EquipmentSlot[] {
+                net.minecraft.world.entity.EquipmentSlot.MAINHAND, net.minecraft.world.entity.EquipmentSlot.OFFHAND
+            }) {
+                var mods = stack.getAttributeModifiers(slot);
+                if (mods.isEmpty()) {
+                    mods = stack.getItem().getDefaultAttributeModifiers(slot);
+                }
+                for (var entry : mods.get(targetAttr)) {
+                    if (entry.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION) {
+                        total += entry.getAmount();
+                    }
+                }
+                if (total > 0.0 && slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND) {
+                    break;
+                }
+            }
+            return total;
+        } catch (Throwable ignored) {
+            return 0.0;
+        }
+    }
+
+    private static String replaceSpellTokenList(String desc, String token, List<Double> values) {
+        if (values.isEmpty()) {
+            return desc;
+        }
+        boolean indexed = values.size() > 1;
+        for (int i = 0; i < values.size(); i++) {
+            String key = indexed ? "{" + token + "_" + (i + 1) + "}" : "{" + token + "}";
+            desc = desc.replace(key, formatSpellNum(values.get(i).floatValue()));
+        }
+        return desc;
     }
 
     private static String formatSpellNum(float value) {
@@ -667,7 +796,10 @@ final class NativeChat {
                 boolean linked = linkedPos != null;
                 out.add(List.of(new TooltipText.Segment(linked ? "Linked" : "Unlinked", linked ? 0x55FF55 : 0xFF5555)));
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         return out;
     }
@@ -795,7 +927,10 @@ final class NativeChat {
             if (attrs != null) {
                 return ((Number) attrs.getClass().getMethod("attackRange").invoke(attrs)).doubleValue();
             }
-        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         return 0.0;
     }
@@ -839,7 +974,10 @@ final class NativeChat {
                     lines.addAll(slotLines);
                 }
             }
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (Throwable exception) {
+            if (exception instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             warn("attributes", stack, exception);
         }
         return lines;
@@ -951,7 +1089,64 @@ final class NativeChat {
         return lines;
     }
 
-    static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
+    static List<List<TooltipText.Segment>> zenithFallback(ItemStack stack) {
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag == null || !tag.contains("affix_data", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            return List.of();
+        }
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            Class<?> affixHelper = Class.forName("dev.shadowsoffire.apotheosis.adventure.affix.AffixHelper",
+                false, NativeChat.class.getClassLoader());
+            @SuppressWarnings("unchecked")
+            java.util.Map<?, ?> affixes = (java.util.Map<?, ?>) affixHelper.getMethod("getAffixes", ItemStack.class).invoke(null, stack);
+            if (affixes != null) {
+                for (Object inst : affixes.values()) {
+                    if (inst != null && Boolean.TRUE.equals(inst.getClass().getMethod("isValid").invoke(inst))) {
+                        Object comp = inst.getClass().getMethod("getDescription").invoke(inst);
+                        if (comp instanceof Component c && !c.getString().isBlank()) {
+                            out.addAll(segments(c));
+                        }
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        try {
+            Class<?> socketHelper = Class.forName("dev.shadowsoffire.apotheosis.adventure.socket.SocketHelper",
+                false, NativeChat.class.getClassLoader());
+            int sockets = ((Number) socketHelper.getMethod("getSockets", ItemStack.class).invoke(null, stack)).intValue();
+            if (sockets > 0) {
+                @SuppressWarnings("unchecked")
+                List<?> gems = (List<?>) socketHelper.getMethod("getGems", ItemStack.class).invoke(null, stack);
+                int filled = 0;
+                if (gems != null) {
+                    for (Object gem : gems) {
+                        if (gem != null && Boolean.TRUE.equals(gem.getClass().getMethod("isValid").invoke(gem))) {
+                            Object comp = gem.getClass().getMethod("getSocketBonusTooltip").invoke(gem);
+                            if (comp instanceof Component c && !c.getString().isBlank()) {
+                                out.addAll(segments(c));
+                            }
+                            filled++;
+                        }
+                    }
+                }
+                for (int i = filled; i < sockets; i++) {
+                    out.add(List.of(new TooltipText.Segment("○ Empty Socket", 0xAAAAAA)));
+                }
+            }
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return out;
+    }
+
+    static List<List<TooltipText.Segment>> deepItemData(ItemStack stack, boolean suppressAffixData) {
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
         if (tag == null) {
             return List.of();
@@ -961,6 +1156,9 @@ final class NativeChat {
             "RepairCost", "HideFlags", "BlockEntityTag", "spell_container",
             "internalCurrentPower", "internalMaxPower", "gridKey", "CustomModelData")) {
             filtered.remove(key);
+        }
+        if (suppressAffixData) {
+            filtered.remove("affix_data");
         }
         return filtered.isEmpty() ? List.of() : com.spunky.chromabridge.DeepItemData.lines(dataValue(filtered, 0, new int[] {512}));
     }

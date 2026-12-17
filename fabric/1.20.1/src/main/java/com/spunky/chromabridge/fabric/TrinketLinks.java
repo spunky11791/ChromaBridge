@@ -56,7 +56,10 @@ final class TrinketLinks {
                     }
                 }
             });
-        } catch (RuntimeException | LinkageError ignored) {
+        } catch (Throwable ignored) {
+            if (ignored instanceof VirtualMachineError vme) {
+                throw vme;
+            }
         }
         return lines;
     }
