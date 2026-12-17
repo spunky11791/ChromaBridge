@@ -22,6 +22,8 @@
 
 ## Local Modpack Paths & Verification Rules
 - **ATM10 `mods/` directory:** `/home/spunky117/DiscordIntegration/1.21.1/run-gametest/mods`
+- **BMC4 v64.1 `mods/` directory (`forge/1.20.1`):** `/home/spunky117/DiscordIntegration/Mod_Compatability/Better-MC-FORGE-1201-v64.1-server/mods`
+- **BMC5 v53 `mods/` directory (`neoforge/1.21.1`):** `/home/spunky117/DiscordIntegration/Mod_Compatability/BMC5Neo_ServerPack_v53/mods`
 - **Targeted JAR inspection (with full-pack audit exception):** By default, inspect only the specific mod JAR(s) requested using `javap` or `cfr`; full `mods/` directory sweeps are permitted when explicitly auditing a modpack for compatibility.
 - **Verification & Git:** Run `./gradlew :common:test` and `./gradlew build` after every code change; whenever loader code changes, run `./gradlew clean build` (or clean the modified loader's build directory before building) so `build/libs/*.jar` is guaranteed fresh. Never run `git push` or modify `LICENSE` unless explicitly asked.
 
@@ -38,3 +40,11 @@
   1. Check `javap -c` bytecode for vanilla `ChatFormatting` / `TextFormatting` constants (`GOLD = 0xFFAA00`, `GRAY = 0xAAAAAA`, `DARK_GRAY = 0x555555`, `GREEN = 0x55FF55`, `AQUA = 0x55FFFF`, `RED = 0xFF5555`, `LIGHT_PURPLE = 0xFF55FF`, `YELLOW = 0xFFFF55`, `WHITE = 0xFFFFFF`, etc.).
   2. Check `javap -c` for literal RGB integers passed to `Style.withColor(int)` / `TextColor.fromRgb(int)` or custom rarity/tier enums.
   3. Inspect `assets/<modid>/lang/en_us.json` inside the mod JAR for embedded legacy `§` formatting codes (`§6`, `§a`, `§7`, `§b`, `§c`, `§e`, `§d`, etc.) on translation keys.
+
+## BMC4 (`forge/1.20.1`) & BMC5 (`neoforge/1.21.1`) Modded Parity Rules
+- **Never Relocate `com.google.common` in `shadowJar`:** Only relocate `com.google.protobuf` (not `com.google`) in `forge/1.20.1/build.gradle` so `net.minecraftforge.renamer` properly maps Minecraft/Forge SRG `Multimap` method descriptors (`m_41638_` / `m_7167_`).
+- **BMC4 Custom Rarities (`ItemRarity.java`):** Preserve `Aether Loot` (`#55FF55`) and `Artifact` (`#E8391F`) mappings alongside `Epic` (`#FF55FF` for `cataclysm:the_incinerator`).
+- **BMC4 Dedicated-Server Tooltip & Stat Parity (`forge/1.20.1`):**
+  - Preserve `appendHoverTextFallback` for server-safe mod tooltips (`Cataclysm`, `Waystones`, `Mowzie's Mobs`, etc.) and `advancedNetheriteFallback` placing armor/tool perks above `When on Body:` / `When in Main Hand:` in exact in-game colors and order (`+ Pacifies Endermen` `0x00AA00` green -> `+ Pacifies Piglins` `0xFFAA00` gold -> `+ Pacifies Phantoms` `0xAAAAAA` grey on `netherite_diamond_*` armor).
+  - Preserve `DiggerItem` `Mining Speed` (`0x00AA00` green), `Shield Expansion` (`When used as Shield:` `0xAAAAAA`, `Cooldown` `0x00AA00`, `Parry Window` `0x00AA00`), Sharpness `Attack Damage` bonus (`0.5 * level + 0.5`), and vanilla slot ordering (`Armor -> Armor Toughness -> Knockback Resistance`; `Attack Speed -> Attack Damage`).
+- **BMC5 (`neoforge/1.21.1`) Safety:** All `BMC5` parity additions in `neoforge/1.21.1` must preserve existing ATM10 (`Apotheosis`, `AE2`, `Mekanism`, `Silent Gear`, `Ars Nouveau`, `Iron's Spells`) behavior untouched.
