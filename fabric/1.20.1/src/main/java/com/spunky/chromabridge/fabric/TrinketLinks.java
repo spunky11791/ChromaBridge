@@ -23,4 +23,41 @@ final class TrinketLinks {
         }));
         return List.copyOf(equipped);
     }
+
+    static List<List<com.spunky.chromabridge.TooltipText.Segment>> tooltipLines(
+        net.minecraft.world.item.ItemStack stack, Player player
+    ) {
+        if (player == null) {
+            return List.of();
+        }
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> lines = new ArrayList<>();
+        try {
+            TrinketsApi.getTrinketComponent(player).ifPresent(component -> {
+                for (var groupEntry : component.getInventory().entrySet()) {
+                    for (var slotEntry : groupEntry.getValue().entrySet()) {
+                        var inv = slotEntry.getValue();
+                        var type = inv.getSlotType();
+                        var ref = new dev.emi.trinkets.api.SlotReference(inv, 0);
+                        if (!TrinketsApi.evaluatePredicateSet(type.getValidatorPredicates(), stack, ref, player)) {
+                            continue;
+                        }
+                        lines.add(List.of(
+                            new com.spunky.chromabridge.TooltipText.Segment("Slot: ", 0xAAAAAA),
+                            new com.spunky.chromabridge.TooltipText.Segment(type.getTranslation().getString(), 0x5555FF)
+                        ));
+                        var trinket = TrinketsApi.getTrinket(stack.getItem());
+                        var modifiers = trinket.getModifiers(stack, ref, player,
+                            java.util.UUID.nameUUIDFromBytes((type.getGroup() + "/" + type.getName()).getBytes()));
+                        if (!modifiers.isEmpty()) {
+                            lines.add(List.of(new com.spunky.chromabridge.TooltipText.Segment("When Equipped:", 0xAAAAAA)));
+                            lines.addAll(NativeChat.formatModifierEntries(modifiers.entries(), stack));
+                        }
+                        return;
+                    }
+                }
+            });
+        } catch (RuntimeException | LinkageError ignored) {
+        }
+        return lines;
+    }
 }

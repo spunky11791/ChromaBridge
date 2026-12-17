@@ -36,7 +36,14 @@ final class ItemInspector {
         }
         lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.artifactsFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.createTooltipFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.ae2Fallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.spellBookFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.spellEngineContainerFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.betterCombatFallback(stack));
+        if (net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("trinkets")) {
+            lines = TooltipMerge.merge(lines, TrinketLinks.tooltipLines(stack, player));
+        }
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
         lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
