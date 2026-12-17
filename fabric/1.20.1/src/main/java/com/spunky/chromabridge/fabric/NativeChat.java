@@ -286,17 +286,17 @@ final class NativeChat {
     }
 
     private static void appendHoverTextFallback(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
+        List<Component> raw = new ArrayList<>();
         try {
-            List<Component> raw = new ArrayList<>();
             stack.getItem().appendHoverText(stack, player == null ? null : player.level(), raw, TooltipFlag.Default.NORMAL);
-            for (Component line : raw) {
-                lines.addAll(segments(line));
-                if (lines.size() >= MAX_TOOLTIP_LINES) {
-                    return;
-                }
-            }
         } catch (RuntimeException | LinkageError inner) {
             warn("appendHoverText", stack, inner);
+        }
+        for (Component line : raw) {
+            lines.addAll(segments(line));
+            if (lines.size() >= MAX_TOOLTIP_LINES) {
+                return;
+            }
         }
     }
 
@@ -440,8 +440,8 @@ final class NativeChat {
 
     private static int attributeSortOrder(String descriptionId) {
         return switch (descriptionId) {
-            case "attribute.name.generic.attack_damage", "attribute.name.generic.armor" -> 0;
-            case "attribute.name.generic.attack_speed", "attribute.name.generic.armor_toughness" -> 1;
+            case "attribute.name.generic.attack_speed", "attribute.name.generic.armor" -> 0;
+            case "attribute.name.generic.attack_damage", "attribute.name.generic.armor_toughness" -> 1;
             case "attribute.name.generic.knockback_resistance" -> 2;
             default -> 10;
         };

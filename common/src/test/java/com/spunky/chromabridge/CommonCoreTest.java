@@ -1456,5 +1456,21 @@ final class CommonCoreTest {
         assertTrue(spellPlain.contains("Spell Pool: Arcane"), spellPlain);
         assertTrue(spellPlain.contains("Spell Slots: 3"), spellPlain);
         assertTrue(spellPlain.contains("Spells: Fireball, Arcane Bolt"), spellPlain);
+
+        List<List<TooltipText.Segment>> zenithTieredLines = DeepItemData.lines(java.util.Map.of(
+            "affix_data", java.util.Map.of(
+                "rarity", "zenith:mythic",
+                "sockets", 2,
+                "gems", List.of(java.util.Map.of("gem", "zenith:core/brawlers")),
+                "affixes", java.util.Map.of("zenith:heavy_weapon/attribute/violent", 0.85)
+            ),
+            "Tiered", java.util.Map.of("Tier", "tiered:legendary")
+        ));
+        String zenithPlain = TooltipText.plain(zenithTieredLines);
+        assertFalse(zenithPlain.contains("zenith:mythic"), zenithPlain);
+        assertTrue(zenithPlain.contains("Sockets: 2"), zenithPlain);
+        assertTrue(zenithPlain.contains("Gems: Brawlers"), zenithPlain);
+        assertTrue(zenithPlain.contains("Affixes: Violent"), zenithPlain);
+        assertTrue(zenithPlain.contains("Tier: Legendary"), zenithPlain);
     }
 }

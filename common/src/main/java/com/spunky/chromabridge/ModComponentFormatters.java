@@ -76,6 +76,14 @@ final class ModComponentFormatters {
                 formatSpellEngineContainer(data, lines);
                 return true;
             }
+            if ("affix_data".equals(componentId)) {
+                formatZenithAffixData(data, lines);
+                return true;
+            }
+            if ("Tiered".equals(componentId)) {
+                formatTierifyTiered(data, lines);
+                return true;
+            }
             if ("ars_nouveau:spell_caster".equals(componentId)
                 || "ars_nouveau:scry_caster".equals(componentId)
                 || "ars_nouveau:tome_caster".equals(componentId)
@@ -285,6 +293,43 @@ final class ModComponentFormatters {
     }
 
     @SuppressWarnings("unchecked")
+    private static void formatZenithAffixData(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        if (data.get("sockets") instanceof Number sockets && sockets.intValue() > 0) {
+            lines.add(DeepItemData.line(0, "Sockets: ", Integer.toString(sockets.intValue())));
+        }
+        if (data.get("gems") instanceof List<?> gems && !gems.isEmpty()) {
+            List<String> names = new java.util.ArrayList<>();
+            for (Object gem : gems) {
+                if (gem instanceof Map<?, ?> gemMap && gemMap.get("gem") != null) {
+                    names.add(DeepItemData.humanize(String.valueOf(gemMap.get("gem"))));
+                } else if (gem != null && !String.valueOf(gem).isBlank()) {
+                    names.add(DeepItemData.humanize(String.valueOf(gem)));
+                }
+            }
+            if (!names.isEmpty()) {
+                lines.add(DeepItemData.line(0, "Gems: ", String.join(", ", names)));
+            }
+        }
+        if (data.get("affixes") instanceof Map<?, ?> affixes && !affixes.isEmpty()) {
+            List<String> names = new java.util.ArrayList<>();
+            for (Object key : affixes.keySet()) {
+                if (key != null && !String.valueOf(key).isBlank()) {
+                    names.add(DeepItemData.humanize(String.valueOf(key)));
+                }
+            }
+            if (!names.isEmpty()) {
+                lines.add(DeepItemData.line(0, "Affixes: ", String.join(", ", names)));
+            }
+        }
+    }
+
+    private static void formatTierifyTiered(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        Object tier = data.get("Tier");
+        if (tier != null && !String.valueOf(tier).isBlank()) {
+            lines.add(DeepItemData.line(0, "Tier: ", DeepItemData.humanize(String.valueOf(tier))));
+        }
+    }
+
     private static void formatSpellEngineContainer(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
         Object pool = data.get("pool");
         if (pool != null && !String.valueOf(pool).isBlank()) {
