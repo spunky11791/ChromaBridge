@@ -398,6 +398,22 @@ final class NativeChat {
         return out;
     }
 
+    static List<List<TooltipText.Segment>> spellBookFallback(ItemStack stack) {
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !id.getPath().endsWith("_spell_book")) {
+            return List.of();
+        }
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag != null && tag.contains("spell_container", net.minecraft.nbt.Tag.TAG_COMPOUND)) {
+            return List.of();
+        }
+        return List.of(
+            List.of(new TooltipText.Segment("Slot: ", 0xAAAAAA), new TooltipText.Segment("Spell Book", 0x5555FF)),
+            List.of(new TooltipText.Segment("Spells:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment("(Use Spell Binding Table to add spells)", 0xAAAAAA))
+        );
+    }
+
     static String zenithRarityPath(ItemStack stack) {
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
         if (tag == null || !tag.contains("affix_data", net.minecraft.nbt.Tag.TAG_COMPOUND)) {

@@ -36,6 +36,7 @@ final class ItemInspector {
         }
         lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.artifactsFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.spellBookFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
         lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
@@ -53,7 +54,10 @@ final class ItemInspector {
             rarity = ItemRarity.resolveApotheosisFirst(zenithPath, vanillaName);
         } else {
             Integer nameRgb = nameColor(displayName, lines);
-            if ("COMMON".equalsIgnoreCase(vanillaName) && nameRgb != null) {
+            String simplyRarity = simplySwordsRarity(stack, nameRgb);
+            if (simplyRarity != null) {
+                rarity = new ItemRarity.Result(simplyRarity, nameRgb);
+            } else if ("COMMON".equalsIgnoreCase(vanillaName) && nameRgb != null) {
                 rarity = ItemRarity.vanilla(vanillaName, nameRgb);
             } else {
                 int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
@@ -61,6 +65,22 @@ final class ItemInspector {
             }
         }
         return new Inspection(displayName, lines, rarity.name(), rarity.rgb());
+    }
+
+    private static String simplySwordsRarity(ItemStack stack, Integer nameRgb) {
+        if (nameRgb == null) {
+            return null;
+        }
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !"simplyswords".equals(id.getNamespace())) {
+            return null;
+        }
+        return switch (nameRgb & 0xFFFFFF) {
+            case 0xE2A834 -> "Unique";
+            case 0xE26234 -> "Legendary";
+            case 0x9D62CA -> "Runic";
+            default -> null;
+        };
     }
 
     private static boolean hasContainerItemLines(List<List<TooltipText.Segment>> lines) {
