@@ -60,7 +60,7 @@ public final class TooltipText {
 
     private static String appendAnsi(StringBuilder output, Segment segment, String activeCode) {
         String value = humanizeTranslationKeys(segment.text());
-        int baseRgb = segment.rgb() < 0 ? 0xFFFFFF : segment.rgb();
+        int baseRgb = segment.rgb() < 0 ? 0xFFFFFF : PerceptualAnsiColors.nearestVisibleRgb(segment.rgb());
         String baseCode = AnsiText.colorCode(baseRgb);
         if (!baseCode.equals(activeCode)) {
             if (activeCode != null) {
@@ -75,14 +75,14 @@ public final class TooltipText {
                 char code = Character.toLowerCase(value.charAt(index + 1));
                 HexColor hexColor = hexColor(value, index);
                 if (hexColor != null) {
-                    activeCode = AnsiText.colorCode(hexColor.rgb());
+                    activeCode = AnsiText.colorCode(PerceptualAnsiColors.nearestVisibleRgb(hexColor.rgb()));
                     output.append("\u001b[").append(activeCode).append('m');
                     index = hexColor.endIndex();
                     continue;
                 }
                 Integer legacyRgb = legacyColor(code);
                 if (legacyRgb != null) {
-                    activeCode = AnsiText.colorCode(legacyRgb);
+                    activeCode = AnsiText.colorCode(PerceptualAnsiColors.nearestVisibleRgb(legacyRgb));
                     output.append("\u001b[").append(activeCode).append('m');
                     index++;
                     continue;
