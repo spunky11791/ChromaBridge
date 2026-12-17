@@ -1,7 +1,7 @@
 ChromaBridge
 
 A server-side Minecraft-to-Discord chat bridge that stays out of your way. No client mods required, no bloated setup, and no walls of raw NBT text dumping into your Discord when someone links an item.
-Messages flow both ways between game chat and Discord, a single pinned message keeps track of who's online, and linked items show up as compact cards with a View details button that matches the in-game tooltip colors. Even if you don't set up a Discord bot at all, /showitem, /showitems, and inventory link shortcuts still work right out of the box in-game.
+Messages flow both ways between game chat and Discord, a single pinned message keeps track of who's online, and linked items show up as compact cards with a View details button that matches the in-game tooltip colors. Even if you don't set up a Discord bot at all, /showitem, /showitems, and chat/inventory link shortcuts still work right out of the box in-game.
 Team, party, guild, colony, town, proximity, and whisper chats (like FTB Teams, MineColonies, and Towntalk) stay private in Minecraft by default—they won't leak into Discord.
 
 Supported versions
@@ -19,7 +19,7 @@ NeoForge
 Fabric
 	1.21.1	Needs Fabric API
 Fabric
-	26.4	Standalone (required Fabric API modules are already bundled inside the JAR)
+	26.4	Needs Fabric API
 
 Everything runs on the server, so your players can join with a completely vanilla client.
 
@@ -29,7 +29,7 @@ Setup
 1. Drop it on your server
 
 1. Grab the ChromaBridge JAR that matches your server's loader and Minecraft version.
-2. Put it in your server's mods folder. If you're on Fabric 1.20.1 or 1.21.1, make sure Fabric API is in there too (Fabric 26.4 already has what it needs bundled in).
+2. Put it in your server's mods folder. If you're on Fabric (1.20.1, 1.21.1, or 26.4), make sure Fabric API is in there too.
 3. Boot the server once so it generates config/chromabridge.toml.
 If you only want in-game hoverable item links and don't care about Discord integration yet, you're already done—leave bot_token and channel_id blank and /showitem / /showitems will still work.
 
@@ -75,8 +75,8 @@ Commands
 
 Everyone
 
-• /showitem — Links whatever you're holding (or your off-hand if your main hand is empty) in chat and posts a matching item card to Discord. Inventory link shortcuts (like Quark or Apotheosis hotkeys) work the same way.
-• /showitems — Opens a 9-slot chest window where you can drop a few items and share them all at once.
+• /showitem — Links whatever you're holding (or your off-hand if your main hand is empty) in chat and posts a matching item card to Discord. Chat shortcuts ([item], [hand], [offhand], [helmet], [chestplate], [leggings], [boots], [curios], [trinkets]) and inventory link hotkeys (like Quark or Apotheosis) work the same way.
+• /showitems — Opens a 9-slot chest window where you can drop up to 9 items and share them all at once.
 • /discord — Shows your server's Discord invite link in-game if you've set invite_url in the config. Doesn't post anything to Discord.
 • /chromabridge — Lists available commands in-game.
 • /chromabridge status — Shows whether Discord is connected and how many players are online.
@@ -90,7 +90,18 @@ Server staff
 • /chromabridge itemdump and /chromabridge itemdump raw — Dumps the held item's tooltip or full raw data to logs/ for troubleshooting without posting to Discord.
 • /chromabridge reload — Reloads chromabridge.toml, reconnects if your token or channel changed, and refreshes the pinned player list.
 
-Tested on
+Tested on & Mod Compatibility
 
-• Vanilla Minecraft: 1.18.2, 1.20.1, 1.21.1, and 26.4 across Forge, NeoForge, and Fabric.
-• Modpacks: Vault Hunters Third Edition Remastered 4.0.3, All the Mods 10 (ATM10) 8.7, and Better MC (BMC4)—including custom gear, rarities, stored energy, spellbooks, backpacks, and mod tooltips.
+ChromaBridge has been live-tested across Vanilla Minecraft (1.18.2, 1.20.1, 1.21.1, and 26.4 on Forge, NeoForge, and Fabric) as well as five major modpacks:
+• Vault Hunters 3rd Edition Remastered 4.0.3 (Forge 1.18.2)
+• Better MC [FORGE] BMC4 (Forge 1.20.1)
+• All the Mods 10 (ATM10) (NeoForge 1.21.1)
+• Better MC [NEOFORGE] BMC5 (NeoForge 1.21.1)
+• Prominence II: Hasturian Era (Fabric 1.20.1)
+
+Dedicated 1:1 Mod Support (35+ Mods)
+
+In addition to universal server-safe fallback support for any mod using standard DataComponents, NBT, or hover text, ChromaBridge includes bespoke 1:1 tooltip, attribute, rarity, socket/gem, energy, and Shift/Alt dropdown formatting for:
+• RPG, Gear & Progression: Vault Hunters (the_vault), Apotheosis (apothic_attributes / apothic_enchanting), Zenith & Zenith Attributes (zenith_renewed), Tierify / Tiered, Silent Gear, Simply Swords, Spell Engine & RPG Series (Wizards, Paladins & Priests, Archers, Jewelry), Better Combat, Reach Entity Attributes, Artifacts, Curios, and Trinkets.
+• Magic, Dimensions & Bosses: L_Ender's Cataclysm, The Aether, Mowzie's Mobs, The Twilight Forest, Alex's Caves, Ars Nouveau, Iron's Spells 'n Spellbooks, Botania, BetterEnd, BetterNether, and Prominent.
+• Tech, Storage & Utilities: Applied Energistics 2 (AE2), Mekanism, Create, Sophisticated Backpacks & Storage, Advanced Netherite, and Waystones.

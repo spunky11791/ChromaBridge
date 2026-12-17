@@ -1473,4 +1473,17 @@ final class CommonCoreTest {
         assertTrue(zenithPlain.contains("Affixes: Violent"), zenithPlain);
         assertTrue(zenithPlain.contains("Tier: Legendary"), zenithPlain);
     }
+
+    @Test
+    void tooltipMergePreservesSharedModifiersAcrossMainHandAndOffHand() {
+        List<List<TooltipText.Segment>> attrs = List.of(
+            List.of(new TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment("+2 Fire Power", 0x5555FF)),
+            List.of(new TooltipText.Segment("When in Off Hand:", 0xAAAAAA)),
+            List.of(new TooltipText.Segment("+2 Fire Power", 0x5555FF))
+        );
+        List<List<TooltipText.Segment>> merged = TooltipMerge.merge(List.of(), attrs);
+        String plain = TooltipText.plain(merged);
+        assertTrue(plain.contains("When in Main Hand:\n+2 Fire Power\nWhen in Off Hand:\n+2 Fire Power"), plain);
+    }
 }

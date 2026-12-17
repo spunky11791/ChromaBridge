@@ -20,18 +20,18 @@ public final class TooltipMerge {
         Set<String> seen = new HashSet<>();
         int chars = 0;
         for (List<List<TooltipText.Segment>> source : List.of(primary, extra)) {
-            boolean inSlotSection = false;
+            String slotScope = "";
             for (List<TooltipText.Segment> line : source) {
                 String plain = TooltipText.plain(List.of(line));
                 String trimmed = plain.strip();
                 boolean blank = plain.isBlank();
                 boolean slotHeader = isSlotHeader(trimmed);
                 if (slotHeader) {
-                    inSlotSection = true;
+                    slotScope = "slot:" + trimmed.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "") + ":";
                 } else if (blank) {
-                    inSlotSection = false;
+                    slotScope = "";
                 }
-                String key = (inSlotSection ? "slot:" : "") + plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
+                String key = slotScope + plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
                 boolean breakdown = plain.stripLeading().startsWith("\u22ee");
                 if ((!blank && !breakdown && !seen.add(key)) || (blank && (result.isEmpty() || lastIsBlank(result)))) {
                     continue;
