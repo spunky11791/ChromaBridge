@@ -46,6 +46,7 @@ final class ItemInspector {
         }
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
         lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.prominentArmorSetFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
         if (!hasContainerItemLines(lines)) {
             lines = TooltipMerge.merge(lines, NativeChat.containerSummary(stack));

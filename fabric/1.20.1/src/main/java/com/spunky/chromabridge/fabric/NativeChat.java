@@ -293,6 +293,13 @@ final class NativeChat {
             warn("appendHoverText", stack, inner);
         }
         for (Component line : raw) {
+            String plain = line.getString().strip();
+            if (plain.contains("Hold [Shift] for Summary")
+                || plain.contains("(Hold Left Alt for details)")
+                || plain.equalsIgnoreCase("Hold SHIFT for details")
+                || plain.equalsIgnoreCase("Hold CTRL for details")) {
+                continue;
+            }
             lines.addAll(segments(line));
             if (lines.size() >= MAX_TOOLTIP_LINES) {
                 return;
@@ -381,21 +388,71 @@ final class NativeChat {
         }
         String path = id.getPath();
         var lang = net.minecraft.locale.Language.getInstance();
-        List<String> keys = switch (path) {
-            case "running_shoes" -> List.of("artifacts.tooltip.item.running_shoes.movement_speed", "artifacts.tooltip.item.running_shoes.step_height");
-            case "bunny_hoppers" -> List.of("artifacts.tooltip.item.bunny_hoppers.fall_damage", "artifacts.tooltip.item.bunny_hoppers.jump_height");
-            case "drinking_hat", "novelty_drinking_hat", "plastic_drinking_hat" -> List.of("artifacts.tooltip.item.drinking_hat.drinking", "artifacts.tooltip.item.drinking_hat.eating");
-            case "digging_claws" -> List.of("artifacts.tooltip.item.digging_claws.mining_speed");
-            case "chorus_totem" -> List.of("artifacts.tooltip.item.chorus_totem.constant", "artifacts.tooltip.item.chorus_totem.not_consumed");
-            default -> List.of("artifacts.tooltip.item." + path);
+        List<String> keys = new ArrayList<>();
+        String base = "artifacts.tooltip.item." + path;
+        if (lang.has(base)) {
+            keys.add(base);
+        }
+        String[] suffixes = {
+            ".movement_speed", ".step_height", ".fall_damage", ".jump_height",
+            ".drinking", ".eating", ".mining_speed", ".constant", ".not_consumed",
+            ".swimming", ".fire_resistance", ".strike_chance", ".full",
+            ".single_level", ".1", ".2", ".3"
         };
-        List<List<TooltipText.Segment>> out = new ArrayList<>();
-        for (String key : keys) {
-            if (lang.has(key)) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable(key).getString(), 0xAAAAAA)));
+        String effectiveBase = switch (path) {
+            case "novelty_drinking_hat", "plastic_drinking_hat" -> "artifacts.tooltip.item.drinking_hat";
+            default -> base;
+        };
+        for (String suffix : suffixes) {
+            String candidate = effectiveBase + suffix;
+            if (lang.has(candidate) && !keys.contains(candidate)) {
+                keys.add(candidate);
             }
         }
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        for (String key : keys) {
+            out.add(List.of(new TooltipText.Segment(Component.translatable(key).getString(), 0xAAAAAA)));
+        }
         return out;
+    }
+
+    static List<List<TooltipText.Segment>> prominentArmorSetFallback(ItemStack stack) {
+        if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("prominent")) {
+            return List.of();
+        }
+        try {
+            Class<?> bonusesClass = Class.forName("elocindev.prominent.primordial.ArmorSetBonuses",
+                false, NativeChat.class.getClassLoader());
+            @SuppressWarnings("unchecked")
+            var opt = (java.util.Optional<?>) bonusesClass.getMethod("definitionFor", ItemStack.class).invoke(null, stack);
+            if (opt == null || opt.isEmpty()) {
+                return List.of();
+            }
+            Object def = opt.get();
+            @SuppressWarnings("unchecked")
+            List<?> tiers = (List<?>) def.getClass().getMethod("resolveTiers", String.class).invoke(def, (Object) null);
+            if (tiers == null || tiers.isEmpty()) {
+                return List.of();
+            }
+            List<List<TooltipText.Segment>> out = new ArrayList<>();
+            for (Object tier : tiers) {
+                Object title = tier.getClass().getMethod("title").invoke(tier);
+                if (title instanceof Component comp) {
+                    out.add(List.of(new TooltipText.Segment(comp.getString(), 0xEC7E41)));
+                }
+                Object descLines = tier.getClass().getMethod("description").invoke(tier);
+                if (descLines instanceof List<?> list) {
+                    for (Object line : list) {
+                        if (line instanceof Component comp) {
+                            out.add(List.of(new TooltipText.Segment(" " + comp.getString(), 0xFFB489)));
+                        }
+                    }
+                }
+            }
+            return out;
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+        return List.of();
     }
 
     static List<List<TooltipText.Segment>> betterCombatFallback(ItemStack stack) {
@@ -442,7 +499,8 @@ final class NativeChat {
                     if (!isProxy && i == 0) {
                         name = name + " " + Component.translatable("spell.group.primary").getString();
                     }
-                    out.add(List.of(new TooltipText.Segment(" " + name, 0x55FFFF)));
+                    out.add(List.of(new TooltipText.Segment(" " + name, 0xFFAA00)));
+                    appendSpellDetails(rawId, stack, out);
                 }
             }
             return out;
@@ -475,6 +533,112 @@ final class NativeChat {
         return sb.toString();
     }
 
+    private static void appendSpellDetails(String rawId, ItemStack stack, List<List<TooltipText.Segment>> out) {
+        if (rawId == null || rawId.isBlank()) {
+            return;
+        }
+        int colon = rawId.indexOf(':');
+        if (colon <= 0) {
+            return;
+        }
+        String ns = rawId.substring(0, colon);
+        String path = rawId.substring(colon + 1);
+        var lang = net.minecraft.locale.Language.getInstance();
+        String descKey = "spell." + ns + "." + path + ".description";
+        String desc = lang.has(descKey) ? Component.translatable(descKey).getString() : "";
+        try {
+            Class<?> registryClass = Class.forName("net.spell_engine.internals.SpellRegistry", false, NativeChat.class.getClassLoader());
+            Class<?> spellClass = Class.forName("net.spell_engine.api.spell.Spell", false, NativeChat.class.getClassLoader());
+            Class<?> helperClass = Class.forName("net.spell_engine.internals.SpellHelper", false, NativeChat.class.getClassLoader());
+            var rl = new net.minecraft.resources.ResourceLocation(ns, path);
+            Object spell = registryClass.getMethod("getSpell", net.minecraft.resources.ResourceLocation.class).invoke(null, rl);
+            if (spell != null) {
+                if (!desc.isEmpty()) {
+                    float range = spellClass.getField("range").getFloat(spell);
+                    if (range > 0.0f) {
+                        desc = desc.replace("{range}", formatSpellNum(range));
+                    }
+                    Object cast = spellClass.getField("cast").get(spell);
+                    if (cast != null) {
+                        float dur = cast.getClass().getField("duration").getFloat(cast);
+                        if (dur > 0.0f) {
+                            desc = desc.replace("{duration}", formatSpellNum(dur));
+                        }
+                    }
+                    Object areaImpact = spellClass.getField("area_impact").get(spell);
+                    if (areaImpact != null) {
+                        float rad = areaImpact.getClass().getField("radius").getFloat(areaImpact);
+                        if (rad > 0.0f) {
+                            desc = desc.replace("{impact_range}", formatSpellNum(rad));
+                        }
+                    }
+                    out.add(List.of(new TooltipText.Segment("  " + desc, 0xAAAAAA)));
+                }
+                boolean instant = Boolean.TRUE.equals(helperClass.getMethod("isInstant", spellClass).invoke(null, spell));
+                if (instant) {
+                    out.add(List.of(new TooltipText.Segment("  " + Component.translatable("spell.tooltip.cast_instant").getString(), 0x00AA00)));
+                } else {
+                    float castDur = ((Number) helperClass.getMethod("getCastDuration",
+                        net.minecraft.world.entity.LivingEntity.class, spellClass, ItemStack.class).invoke(null, null, spell, stack)).floatValue();
+                    if (castDur > 0.0f) {
+                        String key = castDur == 1.0f ? "spell.tooltip.cast_time" : "spell.tooltip.cast_time.plural";
+                        out.add(List.of(new TooltipText.Segment(
+                            "  " + Component.translatable(key).getString().replace("{duration}", formatSpellNum(castDur)), 0x00AA00)));
+                    }
+                }
+                float cd = ((Number) helperClass.getMethod("getCooldownDuration",
+                    net.minecraft.world.entity.LivingEntity.class, spellClass, ItemStack.class).invoke(null, null, spell, stack)).floatValue();
+                if (cd > 0.0f) {
+                    Object cost = spellClass.getField("cost").get(spell);
+                    boolean prop = cost != null && cost.getClass().getField("cooldown_proportional").getBoolean(cost);
+                    if (prop) {
+                        out.add(List.of(new TooltipText.Segment("  " + Component.translatable("spell.tooltip.cooldown.proportional").getString(), 0x00AA00)));
+                    } else {
+                        String key = cd == 1.0f ? "spell.tooltip.cooldown" : "spell.tooltip.cooldown.plural";
+                        out.add(List.of(new TooltipText.Segment(
+                            "  " + Component.translatable(key).getString().replace("{duration}", formatSpellNum(cd)), 0x00AA00)));
+                    }
+                }
+                Object cost = spellClass.getField("cost").get(spell);
+                if (cost != null) {
+                    Object itemIdObj = cost.getClass().getField("item_id").get(cost);
+                    if (itemIdObj instanceof String itemId && !itemId.isEmpty()) {
+                        var itemRl = net.minecraft.resources.ResourceLocation.tryParse(itemId);
+                        var costItem = itemRl == null ? null : BuiltInRegistries.ITEM.get(itemRl);
+                        if (costItem != null && costItem != net.minecraft.world.item.Items.AIR) {
+                            String itemName = Component.translatable(costItem.getDescriptionId()).getString();
+                            out.add(List.of(new TooltipText.Segment(
+                                "  " + Component.translatable("spell.tooltip.ammo").getString().replace("{item}", itemName), 0x55FF55)));
+                        }
+                    }
+                }
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+        if (!desc.isEmpty()) {
+            out.add(List.of(new TooltipText.Segment("  " + desc, 0xAAAAAA)));
+        }
+    }
+
+    private static String formatSpellNum(float value) {
+        if (Math.abs(value - Math.round(value)) < 0.001f) {
+            return Integer.toString(Math.round(value));
+        }
+        return ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(value);
+    }
+
+    private static String formatAePower(double value) {
+        String[] units = {"k", "M", "G", "T", "P", "E", "Z", "Y"};
+        String unit = "";
+        int idx = 0;
+        while (value > 1000.0 && idx < units.length) {
+            value /= 1000.0;
+            unit = units[idx++];
+        }
+        return new java.text.DecimalFormat("#.##").format(value) + unit;
+    }
+
     static List<List<TooltipText.Segment>> ae2Fallback(ItemStack stack) {
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id == null || !"ae2".equals(id.getNamespace())) {
@@ -492,7 +656,7 @@ final class NativeChat {
                     int pct = (int) Math.round(100.0 * cur / max);
                     out.add(List.of(
                         new TooltipText.Segment("Stored Energy: ", 0xAAAAAA),
-                        new TooltipText.Segment(Math.round(cur) + "/" + Math.round(max) + " AE (" + pct + "%)", 0x55FFFF)
+                        new TooltipText.Segment(formatAePower(cur) + "/" + formatAePower(max) + " AE (" + pct + "%)", 0x55FFFF)
                     ));
                 }
             }
@@ -616,9 +780,24 @@ final class NativeChat {
         return switch (descriptionId) {
             case "attribute.name.generic.attack_speed", "attribute.name.generic.armor" -> 0;
             case "attribute.name.generic.attack_damage", "attribute.name.generic.armor_toughness" -> 1;
-            case "attribute.name.generic.knockback_resistance" -> 2;
+            case "attribute.name.generic.attack_range", "attribute.name.generic.knockback_resistance" -> 2;
             default -> 10;
         };
+    }
+
+    private static double betterCombatAttackRange(ItemStack stack) {
+        if (!net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("bettercombat")) {
+            return 0.0;
+        }
+        try {
+            Class<?> registry = Class.forName("net.bettercombat.logic.WeaponRegistry", false, NativeChat.class.getClassLoader());
+            Object attrs = registry.getMethod("getAttributes", ItemStack.class).invoke(null, stack);
+            if (attrs != null) {
+                return ((Number) attrs.getClass().getMethod("attackRange").invoke(attrs)).doubleValue();
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+        return 0.0;
     }
 
     static List<List<TooltipText.Segment>> attributeLines(ItemStack stack) {
@@ -637,11 +816,24 @@ final class NativeChat {
                 sorted.sort(java.util.Comparator.comparingInt(e -> attributeSortOrder(e.getKey().getDescriptionId())));
                 List<List<TooltipText.Segment>> slotLines = formatModifierEntries(sorted, stack);
                 if (!slotLines.isEmpty()) {
-                    if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND
-                        && stack.getItem() instanceof net.minecraft.world.item.DiggerItem digger
-                        && digger.getTier().getSpeed() > 0.0f) {
-                        slotLines.add(List.of(new TooltipText.Segment(
-                            " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(digger.getTier().getSpeed()) + " Mining Speed", 0x00AA00)));
+                    if (slot == net.minecraft.world.entity.EquipmentSlot.MAINHAND) {
+                        double bcRange = betterCombatAttackRange(stack);
+                        if (bcRange > 0.0) {
+                            int insertAt = 0;
+                            while (insertAt < slotLines.size() && (
+                                TooltipText.plain(List.of(slotLines.get(insertAt))).contains("Attack Speed")
+                                    || TooltipText.plain(List.of(slotLines.get(insertAt))).contains("Attack Damage"))) {
+                                insertAt++;
+                            }
+                            String rangeLabel = net.minecraft.locale.Language.getInstance().getOrDefault("attribute.name.generic.attack_range");
+                            slotLines.add(insertAt, List.of(new TooltipText.Segment(
+                                " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(bcRange) + " " + rangeLabel, 0x00AA00)));
+                        }
+                        if (stack.getItem() instanceof net.minecraft.world.item.DiggerItem digger
+                            && digger.getTier().getSpeed() > 0.0f) {
+                            slotLines.add(List.of(new TooltipText.Segment(
+                                " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(digger.getTier().getSpeed()) + " Mining Speed", 0x00AA00)));
+                        }
                     }
                     lines.add(List.of(new TooltipText.Segment(slotHeader(slot), 0xAAAAAA)));
                     lines.addAll(slotLines);
@@ -651,6 +843,41 @@ final class NativeChat {
             warn("attributes", stack, exception);
         }
         return lines;
+    }
+
+    private static boolean isZenithPercentAttribute(net.minecraft.world.entity.ai.attributes.Attribute attribute) {
+        String descId = attribute.getDescriptionId();
+        if ("attribute.name.generic.knockback_resistance".equals(descId)
+            || "attribute.name.generic.movement_speed".equals(descId)
+            || descId.endsWith("swim_speed")) {
+            return true;
+        }
+        try {
+            Class<?> percentClass = Class.forName("dev.shadowsoffire.attributeslib.impl.PercentBasedAttribute",
+                false, NativeChat.class.getClassLoader());
+            return percentClass.isInstance(attribute);
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private static boolean isZenithBooleanAttribute(net.minecraft.world.entity.ai.attributes.Attribute attribute) {
+        try {
+            Class<?> boolClass = Class.forName("dev.shadowsoffire.attributeslib.impl.BooleanAttribute",
+                false, NativeChat.class.getClassLoader());
+            return boolClass.isInstance(attribute);
+        } catch (ReflectiveOperationException | LinkageError ignored) {
+            return false;
+        }
+    }
+
+    private static String resolveAttributeName(net.minecraft.world.entity.ai.attributes.Attribute attribute) {
+        String descId = attribute.getDescriptionId();
+        if ("attribute.name.spell_power.healing".equals(descId)
+            && net.fabricmc.loader.api.FabricLoader.getInstance().isModLoaded("prominent")) {
+            return "Holy Power";
+        }
+        return net.minecraft.locale.Language.getInstance().getOrDefault(descId);
     }
 
     static List<List<TooltipText.Segment>> formatModifierEntries(
@@ -682,16 +909,19 @@ final class NativeChat {
                     isBase = true;
                 }
             }
-            String attrName = Component.translatable(attribute.getDescriptionId()).getString();
+            String attrName = resolveAttributeName(attribute);
             if (isBase) {
                 slotLines.add(List.of(new TooltipText.Segment(
                     " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x00AA00)));
+            } else if (isZenithBooleanAttribute(attribute)) {
+                String verb = displayed > 0.0 ? "Enables " : "Forcibly Disables ";
+                int color = displayed > 0.0 ? 0x5555FF : 0xFF5555;
+                slotLines.add(List.of(new TooltipText.Segment(verb + attrName, color)));
             } else {
                 boolean isAddition = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION;
-                double scaled = isAddition
-                    ? (attribute.getDescriptionId().equals("attribute.name.generic.knockback_resistance") ? displayed * 10.0 : displayed)
-                    : displayed * 100.0;
-                String suffix = isAddition ? "" : "%";
+                boolean percent = !isAddition || isZenithPercentAttribute(attribute);
+                double scaled = percent ? displayed * 100.0 : displayed;
+                String suffix = percent ? "%" : "";
                 String sign = scaled > 0.0 ? "+" : "";
                 int color = scaled > 0.0 ? 0x5555FF : 0xFF5555;
                 slotLines.add(List.of(new TooltipText.Segment(
@@ -723,8 +953,16 @@ final class NativeChat {
 
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack) {
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
-        return tag == null ? List.of()
-            : com.spunky.chromabridge.DeepItemData.lines(dataValue(tag, 0, new int[] {512}));
+        if (tag == null) {
+            return List.of();
+        }
+        net.minecraft.nbt.CompoundTag filtered = tag.copy();
+        for (String key : List.of("display", "Enchantments", "AttributeModifiers", "Unbreakable", "Damage",
+            "RepairCost", "HideFlags", "BlockEntityTag", "spell_container",
+            "internalCurrentPower", "internalMaxPower", "gridKey", "CustomModelData")) {
+            filtered.remove(key);
+        }
+        return filtered.isEmpty() ? List.of() : com.spunky.chromabridge.DeepItemData.lines(dataValue(filtered, 0, new int[] {512}));
     }
 
     private static Object dataValue(net.minecraft.nbt.Tag tag, int depth, int[] budget) {
