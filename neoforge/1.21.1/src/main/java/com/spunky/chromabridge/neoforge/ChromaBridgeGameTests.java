@@ -311,12 +311,12 @@ public final class ChromaBridgeGameTests {
         String bundleText = plain(ItemInspector.inspect(bundle, player));
         String boundedSummary = ItemInspector.inspect(manyTypes, player).lines().stream()
             .map(line -> com.spunky.chromabridge.TooltipText.plain(List.of(line)))
-            .filter(line -> line.startsWith("Container Contents: "))
+            .filter(line -> line.contains(" × "))
             .findFirst().orElse("");
         long boundedItemTypes = boundedSummary.split(" × ", -1).length - 1;
-        if (!shulkerText.contains("Container Contents: 5 × Diamond, 1 × Emerald")
+        if (!shulkerText.contains("5 × Diamond, 1 × Emerald")
             || shulkerText.split("5 × Diamond", -1).length - 1 != 1
-            || !bundleText.contains("Bundle Contents: 4 × Amethyst Shard")
+            || !bundleText.contains("4 × Amethyst Shard")
             || shulkerText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS
             || bundleText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS
             || boundedSummary.length() > 440 || boundedItemTypes > 6 || !boundedSummary.endsWith("…")) {

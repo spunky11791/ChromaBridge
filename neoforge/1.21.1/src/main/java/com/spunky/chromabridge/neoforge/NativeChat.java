@@ -469,6 +469,7 @@ final class NativeChat {
             } else if (path.contains("emerald")) {
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop", 0xFFAA00));
             } else if (path.contains("diamond")) {
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_phantom_mob_drop", 0xAAAAAA));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_piglin_mob_drop", 0xFFAA00));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop", 0xFFAA00));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_enderman_mob_drop", 0x00AA00));
@@ -526,8 +527,8 @@ final class NativeChat {
 
     private static int attributeSortOrder(String descriptionId) {
         return switch (descriptionId) {
-            case "attribute.name.generic.attack_speed", "attribute.name.generic.armor" -> 0;
-            case "attribute.name.generic.attack_damage", "attribute.name.generic.armor_toughness" -> 1;
+            case "attribute.name.generic.attack_damage", "attribute.name.generic.armor" -> 0;
+            case "attribute.name.generic.attack_speed", "attribute.name.generic.armor_toughness" -> 1;
             case "attribute.name.generic.knockback_resistance" -> 2;
             default -> 10;
         };
@@ -744,8 +745,7 @@ final class NativeChat {
         if (counts.isEmpty()) {
             return;
         }
-        String prefix = label + ": ";
-        int bodyLimit = Math.max(0, 440 - prefix.length());
+        int bodyLimit = 440;
         StringBuilder summary = new StringBuilder();
         int displayed = 0;
         boolean truncated = false;
@@ -784,8 +784,7 @@ final class NativeChat {
                 summary.append(marker);
             }
         }
-        lines.add(List.of(new TooltipText.Segment(prefix, HEADER_GRAY),
-            new TooltipText.Segment(summary.toString(), 0xFFFFFF)));
+        lines.add(List.of(new TooltipText.Segment(summary.toString(), 0xFFFFFF)));
     }
 
     private static int safeEndIndex(String value, int maxChars) {

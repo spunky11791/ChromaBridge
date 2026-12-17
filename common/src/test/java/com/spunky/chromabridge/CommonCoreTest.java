@@ -1422,6 +1422,10 @@ final class CommonCoreTest {
         assertEquals("Aether Loot", aetherColon.name());
         assertEquals(0x55FF55, aetherColon.rgb());
 
+        ItemRarity.Result aetherEnum = ItemRarity.vanilla("AETHER_LOOT", null);
+        assertEquals("Aether Loot", aetherEnum.name());
+        assertEquals(0x55FF55, aetherEnum.rgb());
+
         ItemRarity.Result maledictus = ItemRarity.vanilla("cataclysm:maledictus", null);
         assertEquals("Maledictus", maledictus.name());
         assertEquals(0x55FFFF, maledictus.rgb());
@@ -1433,5 +1437,9 @@ final class CommonCoreTest {
         ItemRarity.Result malgis = ItemRarity.vanilla("cataclysm:malgis", null);
         assertEquals("Malgis", malgis.name());
         assertEquals(0x55FFFF, malgis.rgb());
+
+        ItemRarity.Result vanillaUncommon = ItemRarity.vanilla("UNCOMMON", null);
+        assertEquals("Uncommon", vanillaUncommon.name());
+        assertEquals(0xFFFF55, vanillaUncommon.rgb());
     }
 }

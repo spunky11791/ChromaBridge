@@ -576,8 +576,7 @@ final class NativeChat {
             summary.append(part);
             displayed++;
         }
-        lines.add(List.of(new TooltipText.Segment(label + ": ", 0xAAAAAA),
-            new TooltipText.Segment(summary.toString(), 0xFFFFFF)));
+        lines.add(List.of(new TooltipText.Segment(summary.toString(), 0xFFFFFF)));
     }
 
     static List<List<TooltipText.Segment>> enchantments(ItemStack stack) {

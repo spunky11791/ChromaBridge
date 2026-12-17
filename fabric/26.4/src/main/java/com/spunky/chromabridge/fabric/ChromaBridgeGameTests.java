@@ -249,9 +249,9 @@ public final class ChromaBridgeGameTests {
 
         String shulkerText = com.spunky.chromabridge.TooltipText.plain(ItemInspector.inspect(shulker, player).lines());
         String bundleText = com.spunky.chromabridge.TooltipText.plain(ItemInspector.inspect(bundle, player).lines());
-        if (!shulkerText.contains("Container Contents: 5 × Diamond, 1 × Emerald")
+        if (!shulkerText.contains("5 × Diamond, 1 × Emerald")
             || shulkerText.split("5 × Diamond", -1).length - 1 != 1
-            || !bundleText.contains("Bundle Contents: 4 × Amethyst Shard")
+            || !bundleText.contains("4 × Amethyst Shard")
             || shulkerText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS
             || bundleText.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS) {
             helper.fail("Container component summaries were missing, duplicated, or unbounded: "
