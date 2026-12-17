@@ -28,8 +28,9 @@ final class ItemInspector {
         List<List<TooltipText.Segment>> fallbacks = new ArrayList<>();
         fallbacks.addAll(NativeChat.enchantments(stack));
         fallbacks.addAll(NativeChat.loreLines(stack));
+        fallbacks.addAll(NativeChat.aetherAbilityFallback(stack));
         fallbacks.addAll(NativeChat.advancedNetheriteFallback(stack));
-        fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack, player));
+        fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
         fallbacks.addAll(NativeChat.unbreakableLines(stack));
         boolean hasStoredEnergyLine = TooltipText.plain(lines).toLowerCase(java.util.Locale.ROOT).contains("stored energy:");
         var energy = stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.ITEM);
@@ -42,6 +43,7 @@ final class ItemInspector {
         fallbacks.addAll(NativeChat.containerSummary(stack));
         fallbacks.addAll(NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, fallbacks);
+        lines = recolorCataclysmWarningLines(lines, stack);
         lines = PerceptualAnsiColors.mapSegments(lines);
 
         Rarity vanilla = vanillaRarity(stack);
@@ -60,6 +62,25 @@ final class ItemInspector {
             rarity = tooltipRarity != null ? tooltipRarity : ItemRarity.vanilla(vanillaName, nameRgb);
         }
         return new Inspection(name, lines, rarity.name(), rarity.rgb());
+    }
+
+    private static List<List<TooltipText.Segment>> recolorCataclysmWarningLines(
+        List<List<TooltipText.Segment>> lines, ItemStack stack
+    ) {
+        var id = net.minecraft.core.registries.BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !"cataclysm".equals(id.getNamespace())) {
+            return lines;
+        }
+        List<List<TooltipText.Segment>> out = new ArrayList<>(lines.size());
+        for (List<TooltipText.Segment> line : lines) {
+            String plain = TooltipText.plain(List.of(line)).strip();
+            if (plain.startsWith("WARNING:")) {
+                out.add(List.of(new TooltipText.Segment(plain, 0xFFAA00)));
+            } else {
+                out.add(line);
+            }
+        }
+        return out;
     }
 
     private static Component name(ItemStack stack) {

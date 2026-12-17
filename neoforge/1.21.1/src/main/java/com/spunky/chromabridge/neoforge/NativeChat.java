@@ -400,10 +400,6 @@ final class NativeChat {
     private record SubRow(String text, int color) { }
 
     static List<List<TooltipText.Segment>> apotheosisAttributeLines(ItemStack stack) {
-        return apotheosisAttributeLines(stack, null);
-    }
-
-    static List<List<TooltipText.Segment>> apotheosisAttributeLines(ItemStack stack, Player player) {
         var modifiers = stack.get(net.minecraft.core.component.DataComponents.ATTRIBUTE_MODIFIERS);
         java.util.Map<String, List<ModifierEntry>> bySlot = new java.util.LinkedHashMap<>();
         java.util.Set<String> seen = new java.util.LinkedHashSet<>();
@@ -422,7 +418,7 @@ final class NativeChat {
         }
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         for (var slotEntry : bySlot.entrySet()) {
-            List<List<TooltipText.Segment>> slotLines = renderSlotAttributes(slotEntry.getValue(), stack, player);
+            List<List<TooltipText.Segment>> slotLines = renderSlotAttributes(slotEntry.getValue());
             if ("mainhand".equals(slotEntry.getKey())
                 && stack.getItem() instanceof net.minecraft.world.item.DiggerItem digger
                 && digger.getTier().getSpeed() > 0.0f
@@ -438,6 +434,26 @@ final class NativeChat {
         return List.copyOf(lines);
     }
 
+    static List<List<TooltipText.Segment>> aetherAbilityFallback(ItemStack stack) {
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !"aether".equals(id.getNamespace())) {
+            return List.of();
+        }
+        String path = id.getPath();
+        if ("valkyrie_lance".equals(path) || "valkyrie_pickaxe".equals(path)
+            || "valkyrie_axe".equals(path) || "valkyrie_shovel".equals(path) || "valkyrie_hoe".equals(path)) {
+            return List.of(List.of(
+                new TooltipText.Segment("Ability:", 0x5555FF),
+                new TooltipText.Segment(" Extended Reach", 0xAAAAAA)
+            ));
+        }
+        return List.of();
+    }
+
+    private static List<TooltipText.Segment> advancedNetheriteLine(String key, int rgb) {
+        return List.of(new TooltipText.Segment(Component.translatable(key).getString().replace("%s", "+"), rgb));
+    }
+
     static List<List<TooltipText.Segment>> advancedNetheriteFallback(ItemStack stack) {
         var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id == null || !"advancednetherite".equals(id.getNamespace())) {
@@ -447,39 +463,39 @@ final class NativeChat {
         List<List<TooltipText.Segment>> out = new ArrayList<>();
         if (path.endsWith("_sword")) {
             if (path.contains("iron")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_phantom_mob_drop").getString(), 0xAAAAAA)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_phantom_mob_drop", 0xAAAAAA));
             } else if (path.contains("gold")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_piglin_mob_drop").getString(), 0xFFAA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_piglin_mob_drop", 0xFFAA00));
             } else if (path.contains("emerald")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop").getString(), 0xFFAA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop", 0xFFAA00));
             } else if (path.contains("diamond")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_piglin_mob_drop").getString(), 0xFFAA00)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop").getString(), 0xFFAA00)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.sword.additional_enderman_mob_drop").getString(), 0x00AA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_piglin_mob_drop", 0xFFAA00));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop", 0xFFAA00));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_enderman_mob_drop", 0x00AA00));
             }
         } else if (path.endsWith("_pickaxe")) {
             if (path.contains("iron")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_iron_drop").getString(), 0xAAAAAA)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.pickaxe.additional_iron_drop", 0xAAAAAA));
             } else if (path.contains("gold")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_gold_drop").getString(), 0xFFAA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.pickaxe.additional_gold_drop", 0xFFAA00));
             } else if (path.contains("emerald")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_emerald_drop").getString(), 0x00AA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.pickaxe.additional_emerald_drop", 0x00AA00));
             } else if (path.contains("diamond")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.pickaxe.additional_diamond_drop").getString(), 0x55FFFF)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.pickaxe.additional_diamond_drop", 0x55FFFF));
             }
         } else if (path.endsWith("_hoe")) {
-            out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.hoe.additional_crop_drops").getString(), 0x00AA00)));
+            out.add(advancedNetheriteLine("tooltip.advancednetherite.hoe.additional_crop_drops", 0x00AA00));
         } else if (path.endsWith("_helmet") || path.endsWith("_chestplate") || path.endsWith("_leggings") || path.endsWith("_boots")) {
             if (path.contains("iron")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xAAAAAA)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.phantom_passive", 0xAAAAAA));
             } else if (path.contains("gold")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.piglin_passive", 0xFFAA00));
             } else if (path.contains("emerald")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.enderman_passive", 0x00AA00));
             } else if (path.contains("diamond")) {
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.enderman_passive").getString(), 0x00AA00)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.piglin_passive").getString(), 0xFFAA00)));
-                out.add(List.of(new TooltipText.Segment(Component.translatable("tooltip.advancednetherite.armor.phantom_passive").getString(), 0xAAAAAA)));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.enderman_passive", 0x00AA00));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.piglin_passive", 0xFFAA00));
+                out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.phantom_passive", 0xAAAAAA));
             }
         }
         return out;
@@ -517,7 +533,7 @@ final class NativeChat {
         };
     }
 
-    private static List<List<TooltipText.Segment>> renderSlotAttributes(List<ModifierEntry> entries, ItemStack stack, Player player) {
+    private static List<List<TooltipText.Segment>> renderSlotAttributes(List<ModifierEntry> entries) {
         List<ModifierEntry> sorted = new ArrayList<>(entries);
         sorted.sort(java.util.Comparator.comparingInt(entry -> attributeSortOrder(entry.descriptionId())));
         java.util.Map<String, List<ModifierEntry>> byAttribute = new java.util.LinkedHashMap<>();
@@ -531,19 +547,6 @@ final class NativeChat {
             boolean isKnockbackResistance = descriptionId.equals("attribute.name.generic.knockback_resistance");
             double baseOffset = basePlayerOffset(descriptionId, attrEntries);
             boolean hasBase = baseOffset > 0.0;
-            double sharpnessBonus = 0.0;
-            if (hasBase && "attribute.name.generic.attack_damage".equals(descriptionId) && player != null) {
-                try {
-                    var sharpness = player.registryAccess()
-                        .lookupOrThrow(net.minecraft.core.registries.Registries.ENCHANTMENT)
-                        .getOrThrow(net.minecraft.world.item.enchantment.Enchantments.SHARPNESS);
-                    int level = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(sharpness, stack);
-                    if (level > 0) {
-                        sharpnessBonus = 0.5 * level + 0.5;
-                    }
-                } catch (RuntimeException ignored) {
-                }
-            }
 
             double addValueSum = 0.0;
             double addMultBaseSum = 0.0;
@@ -569,7 +572,7 @@ final class NativeChat {
                     addValueSum += amount;
                     hasAddValue = true;
                     if (isBaseEntry) {
-                        double displayedBase = baseOffset + amount + sharpnessBonus;
+                        double displayedBase = baseOffset + amount;
                         subRows.set(0, new SubRow(" " + formatNumber(displayedBase) + " " + attributeName, BASE_GREEN));
                     } else if (isKnockbackResistance) {
                         double scaled = amount * 100.0;
@@ -596,7 +599,7 @@ final class NativeChat {
 
             boolean merged = subRows.size() > 1;
             if (hasBase || hasAddValue) {
-                double total = (baseOffset + addValueSum + sharpnessBonus) * (1.0 + addMultBaseSum) * addMultTotalFactor;
+                double total = (baseOffset + addValueSum) * (1.0 + addMultBaseSum) * addMultTotalFactor;
                 if (hasBase) {
                     lines.add(List.of(new TooltipText.Segment(
                         " " + formatNumber(total) + " " + attributeName,
@@ -641,9 +644,6 @@ final class NativeChat {
     }
 
     private static double basePlayerOffset(String descriptionId, List<ModifierEntry> entries) {
-        if (descriptionId.equals("attribute.name.player.entity_interaction_range")) {
-            return 3.0;
-        }
         for (ModifierEntry entry : entries) {
             var mod = entry.modifier();
             if (mod.operation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADD_VALUE) {
