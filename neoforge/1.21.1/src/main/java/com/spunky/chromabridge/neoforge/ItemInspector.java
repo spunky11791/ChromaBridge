@@ -28,7 +28,8 @@ final class ItemInspector {
         List<List<TooltipText.Segment>> fallbacks = new ArrayList<>();
         fallbacks.addAll(NativeChat.enchantments(stack));
         fallbacks.addAll(NativeChat.loreLines(stack));
-        fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack));
+        fallbacks.addAll(NativeChat.advancedNetheriteFallback(stack));
+        fallbacks.addAll(NativeChat.apotheosisAttributeLines(stack, player));
         fallbacks.addAll(NativeChat.unbreakableLines(stack));
         boolean hasStoredEnergyLine = TooltipText.plain(lines).toLowerCase(java.util.Locale.ROOT).contains("stored energy:");
         var energy = stack.getCapability(net.neoforged.neoforge.capabilities.Capabilities.EnergyStorage.ITEM);

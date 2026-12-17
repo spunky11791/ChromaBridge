@@ -1417,5 +1417,21 @@ final class CommonCoreTest {
         assertTrue(shieldAnsi.contains("\u001b[1;37mWhen used as Shield:\u001b[0m"));
         assertTrue(shieldAnsi.contains("\u001b[1;32m 1.5 Cooldown\u001b[0m"));
         assertTrue(shieldAnsi.contains("\u001b[1;32m 0.25 Parry Window\u001b[0m"));
+
+        ItemRarity.Result aetherColon = ItemRarity.vanilla("aether:loot", null);
+        assertEquals("Aether Loot", aetherColon.name());
+        assertEquals(0x55FF55, aetherColon.rgb());
+
+        ItemRarity.Result maledictus = ItemRarity.vanilla("cataclysm:maledictus", null);
+        assertEquals("Maledictus", maledictus.name());
+        assertEquals(0x55FFFF, maledictus.rgb());
+
+        ItemRarity.Result ignitium = ItemRarity.vanilla("cataclysm:ignitium", null);
+        assertEquals("Ignitium", ignitium.name());
+        assertEquals(0xFFAA00, ignitium.rgb());
+
+        ItemRarity.Result malgis = ItemRarity.vanilla("cataclysm:malgis", null);
+        assertEquals("Malgis", malgis.name());
+        assertEquals(0x55FFFF, malgis.rgb());
     }
 }

@@ -57,8 +57,11 @@ public final class ItemRarity {
             case "uncommon" -> new Result("Uncommon", 0x55FF55);
             case "rare" -> new Result("Rare", 0x5555FF);
             case "epic" -> new Result("Epic", 0xBB55FF);
-            case "aether.loot" -> new Result("Aether Loot", 0x55FF55);
+            case "aether.loot", "aether:loot" -> new Result("Aether Loot", 0x55FF55);
             case "artifact" -> new Result("Artifact", 0xE8391F);
+            case "cataclysm:maledictus", "cataclysm:malgis" -> new Result(
+                "cataclysm:maledictus".equals(normalized) ? "Maledictus" : "Malgis", 0x55FFFF);
+            case "cataclysm:ignitium" -> new Result("Ignitium", 0xFFAA00);
             default -> new Result(title(rarityName), 0xAAAAAA);
         };
     }
@@ -139,8 +142,17 @@ public final class ItemRarity {
             return "Common";
         }
         String trimmed = value.strip();
-        if ("aether.loot".equalsIgnoreCase(trimmed)) {
+        if ("aether.loot".equalsIgnoreCase(trimmed) || "aether:loot".equalsIgnoreCase(trimmed)) {
             return "Aether Loot";
+        }
+        if ("cataclysm:maledictus".equalsIgnoreCase(trimmed)) {
+            return "Maledictus";
+        }
+        if ("cataclysm:ignitium".equalsIgnoreCase(trimmed)) {
+            return "Ignitium";
+        }
+        if ("cataclysm:malgis".equalsIgnoreCase(trimmed)) {
+            return "Malgis";
         }
         String lower = trimmed.replace('_', ' ').toLowerCase(Locale.ROOT);
         return Character.toUpperCase(lower.charAt(0)) + lower.substring(1);
