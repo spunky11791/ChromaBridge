@@ -72,6 +72,10 @@ final class ModComponentFormatters {
                 formatIronsSpellContainer(data, lines);
                 return true;
             }
+            if ("spell_container".equals(componentId)) {
+                formatSpellEngineContainer(data, lines);
+                return true;
+            }
             if ("ars_nouveau:spell_caster".equals(componentId)
                 || "ars_nouveau:scry_caster".equals(componentId)
                 || "ars_nouveau:tome_caster".equals(componentId)
@@ -281,6 +285,28 @@ final class ModComponentFormatters {
     }
 
     @SuppressWarnings("unchecked")
+    private static void formatSpellEngineContainer(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
+        Object pool = data.get("pool");
+        if (pool != null && !String.valueOf(pool).isBlank()) {
+            lines.add(DeepItemData.line(0, "Spell Pool: ", DeepItemData.humanize(String.valueOf(pool))));
+        }
+        Object maxCount = data.get("max_spell_count");
+        if (maxCount instanceof Number n && n.intValue() > 0) {
+            lines.add(DeepItemData.line(0, "Spell Slots: ", String.valueOf(n.intValue())));
+        }
+        if (data.get("spell_ids") instanceof List<?> spellIds && !spellIds.isEmpty()) {
+            List<String> names = new java.util.ArrayList<>();
+            for (Object entry : spellIds) {
+                if (entry != null && !String.valueOf(entry).isBlank()) {
+                    names.add(DeepItemData.humanize(String.valueOf(entry)));
+                }
+            }
+            if (!names.isEmpty()) {
+                lines.add(DeepItemData.line(0, "Spells: ", String.join(", ", names)));
+            }
+        }
+    }
+
     private static void formatIronsSpellContainer(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
         int maxSpells = intValue(data.get("maxSpells"), -1);
         List<String> slotLines = new ArrayList<>();

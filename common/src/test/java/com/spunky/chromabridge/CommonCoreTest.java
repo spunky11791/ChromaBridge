@@ -1441,5 +1441,20 @@ final class CommonCoreTest {
         ItemRarity.Result vanillaUncommon = ItemRarity.vanilla("UNCOMMON", null);
         assertEquals("Uncommon", vanillaUncommon.name());
         assertEquals(0xFFFF55, vanillaUncommon.rgb());
+
+        ItemRarity.Result zenithAncient = ItemRarity.apotheosis("zenith:ancient");
+        assertEquals(new ItemRarity.Result("Ancient", 0xFF55FF), zenithAncient);
+
+        List<List<TooltipText.Segment>> spellEngineLines = DeepItemData.lines(java.util.Map.of(
+            "spell_container", java.util.Map.of(
+                "pool", "wizards:arcane",
+                "max_spell_count", 3,
+                "spell_ids", List.of("wizards:fireball", "wizards:arcane_bolt")
+            )
+        ));
+        String spellPlain = TooltipText.plain(spellEngineLines);
+        assertTrue(spellPlain.contains("Spell Pool: Arcane"), spellPlain);
+        assertTrue(spellPlain.contains("Spell Slots: 3"), spellPlain);
+        assertTrue(spellPlain.contains("Spells: Fireball, Arcane Bolt"), spellPlain);
     }
 }

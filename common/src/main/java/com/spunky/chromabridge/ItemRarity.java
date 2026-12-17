@@ -28,6 +28,7 @@ public final class ItemRarity {
             case "rare" -> new Result("Rare", 0x5555FF);
             case "epic" -> new Result("Epic", 0xBB55FF);
             case "mythic" -> new Result("Mythic", 0xFF8C1A);
+            case "ancient" -> new Result("Ancient", 0xFF55FF);
             default -> null;
         };
     }

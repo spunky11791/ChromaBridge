@@ -34,16 +34,32 @@ final class ItemInspector {
                 lines = withHeader;
             }
         }
+        lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
+        if (!hasContainerItemLines(lines)) {
+            lines = TooltipMerge.merge(lines, NativeChat.containerSummary(stack));
+        }
         lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack));
         lines = TooltipMerge.merge(lines, List.of());
         lines = PerceptualAnsiColors.mapSegments(lines);
 
-        int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
-        ItemRarity.Result rarity = ItemRarity.resolve(null, null, nameColor(displayName, lines),
-            vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, false);
+        String vanillaName = vanilla == null ? "COMMON" : vanilla.name();
+        String zenithPath = NativeChat.zenithRarityPath(stack);
+        ItemRarity.Result rarity;
+        if (zenithPath != null) {
+            rarity = ItemRarity.resolveApotheosisFirst(zenithPath, vanillaName);
+        } else {
+            int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
+            rarity = ItemRarity.resolve(null, null, nameColor(displayName, lines), vanillaName, vanillaRgb, false);
+        }
         return new Inspection(displayName, lines, rarity.name(), rarity.rgb());
+    }
+
+    private static boolean hasContainerItemLines(List<List<TooltipText.Segment>> lines) {
+        String plain = TooltipText.plain(lines);
+        return plain.contains(" x ") || java.util.regex.Pattern.compile(" x\\d+").matcher(plain).find();
     }
 
     private static Component name(ItemStack stack) {
