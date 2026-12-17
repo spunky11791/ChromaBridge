@@ -1468,8 +1468,8 @@ final class CommonCoreTest {
         ));
         String zenithPlain = TooltipText.plain(zenithTieredLines);
         assertFalse(zenithPlain.contains("zenith:mythic"), zenithPlain);
-        assertTrue(zenithPlain.contains("Sockets: 2"), zenithPlain);
         assertTrue(zenithPlain.contains("Gems: Brawlers"), zenithPlain);
+        assertTrue(zenithPlain.contains("\u25CB Empty Socket"), zenithPlain);
         assertTrue(zenithPlain.contains("Affixes: Violent"), zenithPlain);
         assertTrue(zenithPlain.contains("Tier: Legendary"), zenithPlain);
     }

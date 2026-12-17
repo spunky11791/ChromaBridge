@@ -35,6 +35,7 @@ final class ItemInspector {
             }
         }
         lines = TooltipMerge.merge(lines, NativeChat.standardDataFallback(stack));
+        lines = TooltipMerge.merge(lines, NativeChat.artifactsFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.enchantments(stack));
         lines = TooltipMerge.merge(lines, NativeChat.advancedNetheriteFallback(stack));
         lines = TooltipMerge.merge(lines, NativeChat.attributeLines(stack));
@@ -51,8 +52,13 @@ final class ItemInspector {
         if (zenithPath != null) {
             rarity = ItemRarity.resolveApotheosisFirst(zenithPath, vanillaName);
         } else {
-            int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
-            rarity = ItemRarity.resolve(null, null, nameColor(displayName, lines), vanillaName, vanillaRgb, false);
+            Integer nameRgb = nameColor(displayName, lines);
+            if ("COMMON".equalsIgnoreCase(vanillaName) && nameRgb != null) {
+                rarity = ItemRarity.vanilla(vanillaName, nameRgb);
+            } else {
+                int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
+                rarity = ItemRarity.resolve(null, null, nameRgb, vanillaName, vanillaRgb, false);
+            }
         }
         return new Inspection(displayName, lines, rarity.name(), rarity.rgb());
     }

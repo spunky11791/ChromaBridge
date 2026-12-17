@@ -294,9 +294,8 @@ final class ModComponentFormatters {
 
     @SuppressWarnings("unchecked")
     private static void formatZenithAffixData(Map<String, Object> data, List<List<TooltipText.Segment>> lines) {
-        if (data.get("sockets") instanceof Number sockets && sockets.intValue() > 0) {
-            lines.add(DeepItemData.line(0, "Sockets: ", Integer.toString(sockets.intValue())));
-        }
+        int socketCount = data.get("sockets") instanceof Number sockets ? sockets.intValue() : 0;
+        int gemCount = 0;
         if (data.get("gems") instanceof List<?> gems && !gems.isEmpty()) {
             List<String> names = new java.util.ArrayList<>();
             for (Object gem : gems) {
@@ -306,9 +305,14 @@ final class ModComponentFormatters {
                     names.add(DeepItemData.humanize(String.valueOf(gem)));
                 }
             }
+            gemCount = names.size();
             if (!names.isEmpty()) {
                 lines.add(DeepItemData.line(0, "Gems: ", String.join(", ", names)));
             }
+        }
+        int emptySockets = Math.max(0, socketCount - gemCount);
+        for (int i = 0; i < emptySockets; i++) {
+            lines.add(List.of(new TooltipText.Segment("\u25CB Empty Socket", 0xAAAAAA)));
         }
         if (data.get("affixes") instanceof Map<?, ?> affixes && !affixes.isEmpty()) {
             List<String> names = new java.util.ArrayList<>();

@@ -342,7 +342,6 @@ final class NativeChat {
             } else if (path.contains("emerald")) {
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop", 0xFFAA00));
             } else if (path.contains("diamond")) {
-                out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_phantom_mob_drop", 0xAAAAAA));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_piglin_mob_drop", 0xFFAA00));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_zombified_piglin_mob_drop", 0xFFAA00));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.sword.additional_enderman_mob_drop", 0x00AA00));
@@ -370,6 +369,30 @@ final class NativeChat {
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.enderman_passive", 0x00AA00));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.piglin_passive", 0xFFAA00));
                 out.add(advancedNetheriteLine("tooltip.advancednetherite.armor.phantom_passive", 0xAAAAAA));
+            }
+        }
+        return out;
+    }
+
+    static List<List<TooltipText.Segment>> artifactsFallback(ItemStack stack) {
+        var id = BuiltInRegistries.ITEM.getKey(stack.getItem());
+        if (id == null || !"artifacts".equals(id.getNamespace())) {
+            return List.of();
+        }
+        String path = id.getPath();
+        var lang = net.minecraft.locale.Language.getInstance();
+        List<String> keys = switch (path) {
+            case "running_shoes" -> List.of("artifacts.tooltip.item.running_shoes.movement_speed", "artifacts.tooltip.item.running_shoes.step_height");
+            case "bunny_hoppers" -> List.of("artifacts.tooltip.item.bunny_hoppers.fall_damage", "artifacts.tooltip.item.bunny_hoppers.jump_height");
+            case "drinking_hat", "novelty_drinking_hat", "plastic_drinking_hat" -> List.of("artifacts.tooltip.item.drinking_hat.drinking", "artifacts.tooltip.item.drinking_hat.eating");
+            case "digging_claws" -> List.of("artifacts.tooltip.item.digging_claws.mining_speed");
+            case "chorus_totem" -> List.of("artifacts.tooltip.item.chorus_totem.constant", "artifacts.tooltip.item.chorus_totem.not_consumed");
+            default -> List.of("artifacts.tooltip.item." + path);
+        };
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        for (String key : keys) {
+            if (lang.has(key)) {
+                out.add(List.of(new TooltipText.Segment(Component.translatable(key).getString(), 0xAAAAAA)));
             }
         }
         return out;
