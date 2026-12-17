@@ -4,7 +4,7 @@
 - **Pure Java `common/`:** Never add Minecraft imports or reflection to `common/` (`CommonCoreTest` enforces this).
 - **6-Loader Parity:** Always keep `forge/1.18.2`, `forge/1.20.1`, `neoforge/1.21.1`, `fabric/1.20.1`, `fabric/1.21.1`, and `fabric/26.4` in sync (including `/chromabridge` help styled with white `/command` and aqua ` - description`).
 - **Color Mapping (`PerceptualAnsiColors`):** Opt-in per loader only. Do NOT apply `PerceptualAnsiColors` to `forge/1.18.2` because Vault Hunters relies on exact custom RGB colors.
-- **Tooltip Merging (`TooltipMerge`):** Preserve `slot:`-scoped deduplication and trailing empty slot-header trimming (`When on Head:`, `When on Body:`, `When on Legs:`, `When on Feet:`).
+- **Tooltip Merging (`TooltipMerge`):** Preserve per-slot `slot:<header>:`-scoped deduplication (so shared modifiers like `+2 Fire Power` under `When in Main Hand:` and `When in Off Hand:` do not collide) and trailing empty slot-header trimming (`When on Head:`, `When on Body:`, `When on Legs:`, `When on Feet:`).
 - **Attribute Labels:** Preserve `cleanAttributeName` stripping `attribute.name.generic.` / `attribute.name.` / `attribute.` fallback keys.
 - **Raw Item Dumps (`ItemDumpFormatter`):** Keep `/chromabridge itemdump raw` writing full payloads to `logs/chromabridge-itemdump-<item>-<timestamp>.txt`.
 - **Dedicated-Server Safety:** Never call client-only classes (`Screen`, `Minecraft`, `LocalPlayer`) from server tooltip paths; guard unbracketed chat early in `cards(...)`.

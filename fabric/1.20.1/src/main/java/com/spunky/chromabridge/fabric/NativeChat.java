@@ -1023,47 +1023,80 @@ final class NativeChat {
             net.minecraft.world.entity.ai.attributes.AttributeModifier>> entries,
         ItemStack stack
     ) {
-        List<List<TooltipText.Segment>> slotLines = new ArrayList<>();
+        java.util.Map<net.minecraft.world.entity.ai.attributes.Attribute,
+            List<net.minecraft.world.entity.ai.attributes.AttributeModifier>> grouped = new java.util.LinkedHashMap<>();
         for (var entry : entries) {
-            var attribute = entry.getKey();
-            var modifier = entry.getValue();
-            double amount = modifier.getAmount();
-            if (amount == 0.0) {
-                continue;
+            if (entry.getValue().getAmount() != 0.0) {
+                grouped.computeIfAbsent(entry.getKey(), ignored -> new ArrayList<>()).add(entry.getValue());
             }
-            boolean isBase = false;
-            double displayed = amount;
-            if (modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION) {
-                if (BASE_ATTACK_DAMAGE_UUID.equals(modifier.getId())) {
-                    displayed += 1.0;
-                    int sharpness = EnchantmentHelper.getItemEnchantmentLevel(
-                        net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, stack);
-                    if (sharpness > 0) {
-                        displayed += 0.5 * sharpness + 0.5;
-                    }
-                    isBase = true;
-                } else if (BASE_ATTACK_SPEED_UUID.equals(modifier.getId())) {
-                    displayed += 4.0;
-                    isBase = true;
+        }
+        List<List<TooltipText.Segment>> slotLines = new ArrayList<>();
+        for (var group : grouped.entrySet()) {
+            var attribute = group.getKey();
+            var mods = group.getValue();
+            net.minecraft.world.entity.ai.attributes.AttributeModifier baseMod = null;
+            for (var mod : mods) {
+                if (mod.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION
+                    && (BASE_ATTACK_DAMAGE_UUID.equals(mod.getId()) || BASE_ATTACK_SPEED_UUID.equals(mod.getId()))) {
+                    baseMod = mod;
+                    break;
                 }
             }
             String attrName = resolveAttributeName(attribute);
-            if (isBase) {
+            if (baseMod != null) {
+                boolean isAttackDamage = BASE_ATTACK_DAMAGE_UUID.equals(baseMod.getId());
+                double baseVal = isAttackDamage ? 1.0 : 4.0;
+                boolean modified = false;
+                for (var mod : mods) {
+                    if (mod.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION) {
+                        baseVal += mod.getAmount();
+                        if (mod != baseMod) {
+                            modified = true;
+                        }
+                    }
+                }
+                double total = baseVal;
+                for (var mod : mods) {
+                    if (mod.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_BASE) {
+                        total += mod.getAmount() * baseVal;
+                        modified = true;
+                    }
+                }
+                for (var mod : mods) {
+                    if (mod.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.MULTIPLY_TOTAL) {
+                        total *= (1.0 + mod.getAmount());
+                        modified = true;
+                    }
+                }
+                if (isAttackDamage) {
+                    int sharpness = EnchantmentHelper.getItemEnchantmentLevel(
+                        net.minecraft.world.item.enchantment.Enchantments.SHARPNESS, stack);
+                    if (sharpness > 0) {
+                        total += 0.5 * sharpness + 0.5;
+                        modified = true;
+                    }
+                }
+                int color = modified ? 0xFFAA00 : 0x00AA00;
                 slotLines.add(List.of(new TooltipText.Segment(
-                    " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(displayed) + " " + attrName, 0x00AA00)));
-            } else if (isZenithBooleanAttribute(attribute)) {
-                String verb = displayed > 0.0 ? "Enables " : "Forcibly Disables ";
-                int color = displayed > 0.0 ? 0x5555FF : 0xFF5555;
-                slotLines.add(List.of(new TooltipText.Segment(verb + attrName, color)));
-            } else {
-                boolean isAddition = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION;
-                boolean percent = !isAddition || isZenithPercentAttribute(attribute);
-                double scaled = percent ? displayed * 100.0 : displayed;
-                String suffix = percent ? "%" : "";
-                String sign = scaled > 0.0 ? "+" : "";
-                int color = scaled > 0.0 ? 0x5555FF : 0xFF5555;
-                slotLines.add(List.of(new TooltipText.Segment(
-                    sign + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(scaled) + suffix + " " + attrName, color)));
+                    " " + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(total) + " " + attrName, color)));
+                continue;
+            }
+            for (var modifier : mods) {
+                double displayed = modifier.getAmount();
+                if (isZenithBooleanAttribute(attribute)) {
+                    String verb = displayed > 0.0 ? "Enables " : "Forcibly Disables ";
+                    int color = displayed > 0.0 ? 0x5555FF : 0xFF5555;
+                    slotLines.add(List.of(new TooltipText.Segment(verb + attrName, color)));
+                } else {
+                    boolean isAddition = modifier.getOperation() == net.minecraft.world.entity.ai.attributes.AttributeModifier.Operation.ADDITION;
+                    boolean percent = !isAddition || isZenithPercentAttribute(attribute);
+                    double scaled = percent ? displayed * 100.0 : displayed;
+                    String suffix = percent ? "%" : "";
+                    String sign = scaled > 0.0 ? "+" : "";
+                    int color = scaled > 0.0 ? 0x5555FF : 0xFF5555;
+                    slotLines.add(List.of(new TooltipText.Segment(
+                        sign + ItemStack.ATTRIBUTE_MODIFIER_FORMAT.format(scaled) + suffix + " " + attrName, color)));
+                }
             }
         }
         return slotLines;
