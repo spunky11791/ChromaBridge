@@ -214,7 +214,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
             + " | Gateway: " + (status.gatewayPing() < 0 ? "Unavailable" : status.gatewayPing() + "ms")
             + " | Online [" + status.onlinePlayers() + "/" + status.maxPlayers() + "]"
             + " | Item Sharing: " + (config.enableItemSharing() ? "ON" : "OFF")
-            + " | MD Chat Names: " + (config.useAngleBracketChatNames() ? "ON" : "OFF")
+            + " | Name Brackets: " + (config.useAngleBracketChatNames() ? "ON" : "OFF")
             + " | Pinned Status: " + (config.enablePinnedStatus() ? "ON" : "OFF")), false);
         return 1;
     }

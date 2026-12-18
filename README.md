@@ -29,7 +29,7 @@ Setup
 1. Drop it on your server
 
 1. Grab the ChromaBridge JAR that matches your server's loader and Minecraft version.
-2. Put it in your server's mods folder. If you're on Fabric 1.20.1 or 1.21.1, make sure Fabric API is in there too (Fabric 26.4 already has what it needs bundled in).
+2. 2. Put it in your server's mods folder. If you're on Fabric, make sure Fabric API is in there too.
 3. Boot the server once so it generates config/chromabridge.toml.
 If you only want in-game hoverable item links and don't care about Discord integration yet, you're already done—leave bot_token and channel_id blank and /showitem / /showitems will still work.
 

@@ -354,7 +354,7 @@ public final class ChromaBridgeForge {
         appendStatusLine(message, "Online [", status.onlinePlayers() + "/" + status.maxPlayers() + "]",
             ChatFormatting.WHITE);
         appendToggleLine(message, "Item Sharing: ", config.enableItemSharing());
-        appendToggleLine(message, "MD Chat Names: ", config.useAngleBracketChatNames());
+        appendToggleLine(message, "Name Brackets: ", config.useAngleBracketChatNames());
         appendToggleLine(message, "Pinned Status: ", config.enablePinnedStatus());
         return message;
     }

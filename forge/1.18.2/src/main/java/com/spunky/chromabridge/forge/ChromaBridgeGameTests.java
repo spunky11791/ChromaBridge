@@ -38,10 +38,10 @@ public final class ChromaBridgeGameTests {
             || !rendered.contains("Gateway Latency: 100ms")
             || !rendered.contains("Online [2/12]")
             || !rendered.contains("Item Sharing: ON")
-            || !rendered.contains("MD Chat Names: ON")
+            || !rendered.contains("Name Brackets: ON")
             || rendered.contains("Item Cards:")
             || rendered.contains("View Details:")
-            || !rendered.contains("Pinned Status: OFF")
+            || !rendered.contains("Pinned Status: ON")
             || ChromaBridgeForge.latencyColor(99) != net.minecraft.ChatFormatting.GREEN
             || ChromaBridgeForge.latencyColor(100) != net.minecraft.ChatFormatting.YELLOW
             || ChromaBridgeForge.latencyColor(250) != net.minecraft.ChatFormatting.YELLOW
@@ -52,7 +52,7 @@ public final class ChromaBridgeGameTests {
         }
         String plainNames = ChromaBridgeForge.statusMessage(
             BridgeConfig.defaults().withAngleBracketChatNames(false), status).getString();
-        if (!plainNames.contains("MD Chat Names: OFF")) {
+        if (!plainNames.contains("Name Brackets: OFF")) {
             helper.fail("Status did not report disabled angle-bracket chat names: " + plainNames);
             return;
         }
