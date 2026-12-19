@@ -81,7 +81,20 @@ final class ItemInspector {
         if (vaultItem) {
             lines = styleCompanionLines(lines);
         } else {
-            lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack, player));
+            try {
+                lines = TooltipMerge.merge(lines, DawnCraft.tooltipLines(stack, player));
+            } catch (Throwable failure) {
+                if (failure instanceof VirtualMachineError vme) {
+                    throw vme;
+                }
+            }
+            try {
+                lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack, player));
+            } catch (Throwable failure) {
+                if (failure instanceof VirtualMachineError vme) {
+                    throw vme;
+                }
+            }
         }
         if (vaultItem && VaultHunters.isCardDeck(stack)) {
             lines = throughDurabilityReduction(lines);
@@ -89,15 +102,28 @@ final class ItemInspector {
         lines = highlightZeroCraftingPotential(lines);
 
         Rarity vanilla = vanillaRarity(stack);
-        int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
+        int vanillaRgb = resolveVanillaRarityRgb(vanilla);
         VaultHunters.Result vault = vaultItem ? VaultHunters.rarity(stack) : null;
+        DawnCraft.RarityResult dcRarity = null;
+        if (!vaultItem) {
+            try {
+                dcRarity = DawnCraft.rarity(stack);
+            } catch (Throwable failure) {
+                if (failure instanceof VirtualMachineError vme) {
+                    throw vme;
+                }
+            }
+        }
         Integer customNameRgb = nameColor(name);
-        ItemRarity.Result resolvedRarity = ItemRarity.resolve(vault == null ? null : vault.name(),
-            vault == null || vault.rgb() < 0 ? null : vault.rgb(), nameColor(name, lines),
+        String modRarityName = vault != null ? vault.name() : (dcRarity == null ? null : dcRarity.name());
+        Integer modRarityRgb = vault != null && vault.rgb() >= 0 ? vault.rgb()
+            : (dcRarity == null ? null : dcRarity.rgb());
+        ItemRarity.Result resolvedRarity = ItemRarity.resolve(modRarityName,
+            modRarityRgb, nameColor(name, lines),
             vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, vaultItem);
         ItemRarity.Result rarity = customNameRgb == null ? resolvedRarity
             : new ItemRarity.Result(resolvedRarity.name(), customNameRgb);
-        int rarityRgb = vault != null && vault.rgb() >= 0 ? vault.rgb() : resolvedRarity.rgb();
+        int rarityRgb = modRarityRgb != null ? modRarityRgb : resolvedRarity.rgb();
         if (!cardItem) {
             if (VaultHunters.isVaultCharm(stack)
                 && lines.stream().noneMatch(line -> TooltipText.plain(List.of(line)).strip()
@@ -107,7 +133,14 @@ final class ItemInspector {
                 lines = withRarityAfterCraftingPotential(lines, rarity.name(), rarityRgb);
             }
         }
-        List<List<TooltipText.Segment>> enchantments = NativeChat.enchantments(stack);
+        List<List<TooltipText.Segment>> enchantments = List.of();
+        try {
+            enchantments = NativeChat.enchantments(stack);
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
         if (!enchantments.isEmpty()) {
             if (vaultItem) {
                 List<String> enchantmentText = enchantments.stream()
@@ -120,14 +153,27 @@ final class ItemInspector {
             }
         }
         if (!cardItem && !etchingItem) {
-            List<List<TooltipText.Segment>> attributes = NativeChat.attributeLines(stack);
+            List<List<TooltipText.Segment>> attributes = List.of();
+            try {
+                attributes = NativeChat.attributeLines(stack);
+            } catch (Throwable failure) {
+                if (failure instanceof VirtualMachineError vme) {
+                    throw vme;
+                }
+            }
             if (!attributes.isEmpty()) {
                 lines = TooltipMerge.merge(lines, attributes);
             }
             if (!vaultItem) {
-                List<List<TooltipText.Segment>> unbreakable = NativeChat.unbreakableLines(stack);
-                if (!unbreakable.isEmpty()) {
-                    lines = TooltipMerge.merge(lines, unbreakable);
+                try {
+                    List<List<TooltipText.Segment>> unbreakable = NativeChat.unbreakableLines(stack);
+                    if (!unbreakable.isEmpty()) {
+                        lines = TooltipMerge.merge(lines, unbreakable);
+                    }
+                } catch (Throwable failure) {
+                    if (failure instanceof VirtualMachineError vme) {
+                        throw vme;
+                    }
                 }
             }
         }
@@ -245,10 +291,33 @@ final class ItemInspector {
         return lines;
     }
 
+    private static int resolveVanillaRarityRgb(Rarity vanilla) {
+        if (vanilla == null) {
+            return 0xFFFFFF;
+        }
+        try {
+            if (vanilla.color != null && vanilla.color.getColor() != null) {
+                return vanilla.color.getColor() & 0xFFFFFF;
+            }
+            var style = vanilla.getStyleModifier().apply(net.minecraft.network.chat.Style.EMPTY);
+            if (style != null && style.getColor() != null) {
+                return style.getColor().getValue() & 0xFFFFFF;
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return 0xFFFFFF;
+    }
+
     private static Component name(ItemStack stack) {
         try {
             return stack.getHoverName();
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (Throwable exception) {
+            if (exception instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             NativeChat.warn("name", stack, exception);
             return new TextComponent("Unknown item");
         }
@@ -257,7 +326,10 @@ final class ItemInspector {
     private static Rarity vanillaRarity(ItemStack stack) {
         try {
             return stack.getRarity();
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (Throwable exception) {
+            if (exception instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             NativeChat.warn("rarity", stack, exception);
             return null;
         }

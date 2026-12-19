@@ -298,7 +298,9 @@ public final class ChromaBridgeForge {
             .requires(source -> runtime.config().enableShowItemCommand())
             .executes(context -> openItemPicker(context.getSource())));
         event.getDispatcher().register(Commands.literal("chromabridge")
+            .requires(source -> true)
             .executes(context -> showCommandHelp(context.getSource()))
+            .then(Commands.literal("help").executes(context -> showCommandHelp(context.getSource())))
             .then(Commands.literal("status").executes(context -> showStatus(context.getSource())))
             .then(Commands.literal("on").requires(source -> source.hasPermission(2))
                 .executes(context -> setEnabled(context.getSource(), true)))

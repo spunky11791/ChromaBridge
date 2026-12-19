@@ -116,7 +116,9 @@ public final class ChromaBridgeFabric implements ModInitializer {
         CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) -> {
             registeredDispatcher = dispatcher;
             dispatcher.register(Commands.literal("chromabridge")
+                .requires(source -> true)
                 .executes(c -> showHelp(c.getSource()))
+                .then(Commands.literal("help").executes(c -> showHelp(c.getSource())))
                 .then(Commands.literal("status").executes(c -> showStatus(c.getSource())))
                 .then(Commands.literal("on").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setEnabled(c.getSource(), true)))
                 .then(Commands.literal("off").requires(Commands.hasPermission(new net.minecraft.server.permissions.PermissionCheck.Require(Permissions.COMMANDS_GAMEMASTER))).executes(c -> setEnabled(c.getSource(), false)))

@@ -692,4 +692,35 @@ public final class ChromaBridgeGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void dawnCraftFallbacksAreServerSafeAndIsolated(GameTestHelper helper) {
+        ItemStack sword = new ItemStack(Items.NETHERITE_SWORD);
+        sword.getOrCreateTag().putInt("CustomModelData", 42);
+        if (DawnCraft.apotheosisColorFallback("common") != 0x808080
+            || DawnCraft.apotheosisColorFallback("uncommon") != 0x33FF33
+            || DawnCraft.apotheosisColorFallback("rare") != 0x5555FF
+            || DawnCraft.apotheosisColorFallback("epic") != 0xBB00BB
+            || !DawnCraft.roman(4).equals("IV")
+            || !DawnCraft.titleCase("iron_greatsword").equals("Iron Greatsword")
+            || !DawnCraft.suppressesNbtKey("affix_data")
+            || !DawnCraft.suppressesNbtKey("ISB_spellbook")
+            || !DawnCraft.suppressesNbtKey("CustomModelData")
+            || DawnCraft.suppressesNbtKey("Damage")) {
+            helper.fail("DawnCraft helper formatting or NBT suppression mismatch");
+            return;
+        }
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> dcLines = DawnCraft.tooltipLines(sword, null);
+        if (!dcLines.isEmpty() || DawnCraft.rarity(sword) != null) {
+            helper.fail("DawnCraft hooks should be no-ops when DawnCraft mods are not loaded: " + dcLines);
+            return;
+        }
+        ItemInspector.Inspection inspected = ItemInspector.inspect(sword, null);
+        String plain = com.spunky.chromabridge.TooltipText.plain(inspected.lines());
+        if (plain.contains("CustomModelData")) {
+            helper.fail("CustomModelData should be suppressed on non-Vault items: " + plain);
+            return;
+        }
+        helper.succeed();
+    }
 }

@@ -272,10 +272,20 @@ final class NativeChat {
     }
 
     static ItemCard card(ItemStack stack, Player player) {
+        if (stack == null || stack.isEmpty()) {
+            return null;
+        }
         try {
             ItemInspector.Inspection inspection = ItemInspector.inspect(stack, player);
             List<List<TooltipText.Segment>> lines = new ArrayList<>(inspection.lines());
-            CuriosItems.Equipped equipped = CuriosItems.findEquipped(player, stack);
+            CuriosItems.Equipped equipped = null;
+            try {
+                equipped = CuriosItems.findEquipped(player, stack);
+            } catch (Throwable failure) {
+                if (failure instanceof VirtualMachineError vme) {
+                    throw vme;
+                }
+            }
             if (equipped != null) {
                 String label = equipped.cosmetic() ? "Curios Cosmetic Slot: " : "Curios Slot: ";
                 lines.add(List.of(new TooltipText.Segment(label, HEADER_GRAY),
@@ -286,7 +296,22 @@ final class NativeChat {
                 stack.getCount(), inspection.rarityName(), inspection.rgb(), List.of(),
                 TooltipText.plain(lines), TooltipText.ansi(lines));
         } catch (Throwable exception) {
-            return null;
+            if (exception instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+            LOGGER.log(System.Logger.Level.WARNING,
+                "Failed to build full item card for " + stack.getItem() + "; falling back to minimal card", exception);
+            String fallbackTitle;
+            try {
+                fallbackTitle = stack.getHoverName().getString().strip();
+            } catch (Throwable ignored) {
+                fallbackTitle = String.valueOf(Registry.ITEM.getKey(stack.getItem()));
+            }
+            List<List<TooltipText.Segment>> fallbackLines = List.of(
+                List.of(new TooltipText.Segment(fallbackTitle, 0xFFFFFF)));
+            return new ItemCard(fallbackTitle, String.valueOf(Registry.ITEM.getKey(stack.getItem())),
+                stack.getCount(), "Common", 0xFFFFFF, List.of(),
+                TooltipText.plain(fallbackLines), TooltipText.ansi(fallbackLines));
         }
     }
 
@@ -307,17 +332,51 @@ final class NativeChat {
                 }
             }
         } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             LOGGER.log(System.Logger.Level.DEBUG,
-                "Tooltip unavailable for " + stack.getItem() + "; using native enchantments and item data");
+                "Tooltip unavailable for " + stack.getItem() + "; falling back to appendHoverText and item data");
+            appendHoverTextFallback(stack, player, lines);
         }
         return lines;
+    }
+
+    private static void appendHoverTextFallback(
+        ItemStack stack, Player player, List<List<TooltipText.Segment>> lines
+    ) {
+        List<Component> raw = new ArrayList<>();
+        try {
+            stack.getItem().appendHoverText(stack, player == null ? null : player.level, raw, TooltipFlag.Default.NORMAL);
+        } catch (Throwable inner) {
+            if (inner instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        for (Component line : raw) {
+            if (line == null) {
+                continue;
+            }
+            lines.addAll(segments(line));
+            if (lines.size() >= MAX_TOOLTIP_LINES) {
+                return;
+            }
+        }
     }
 
     static List<List<TooltipText.Segment>> attributeLines(ItemStack stack) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         for (EquipmentSlot slot : EquipmentSlot.values()) {
-            var modifiers = stack.getAttributeModifiers(slot);
-            if (modifiers.isEmpty()) {
+            com.google.common.collect.Multimap<Attribute, AttributeModifier> modifiers;
+            try {
+                modifiers = stack.getAttributeModifiers(slot);
+            } catch (Throwable failure) {
+                if (failure instanceof VirtualMachineError vme) {
+                    throw vme;
+                }
+                continue;
+            }
+            if (modifiers == null || modifiers.isEmpty()) {
                 continue;
             }
             List<ModifierEntry> slotEntries = new ArrayList<>();
@@ -561,6 +620,15 @@ final class NativeChat {
     static List<List<TooltipText.Segment>> deepItemData(ItemStack stack, Player player) {
         String itemId = String.valueOf(Registry.ITEM.getKey(stack.getItem()));
         net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag != null && !VaultHunters.isVaultItem(stack)) {
+            net.minecraft.nbt.CompoundTag filtered = tag.copy();
+            for (String key : new ArrayList<>(filtered.getAllKeys())) {
+                if (DawnCraft.suppressesNbtKey(key)) {
+                    filtered.remove(key);
+                }
+            }
+            tag = filtered.isEmpty() ? null : filtered;
+        }
         List<List<TooltipText.Segment>> lines = new ArrayList<>(com.spunky.chromabridge.DeepItemData.lines(
             tag == null ? null : dataValue(tag, 0, new int[] {512}), itemId));
         appendRefinedStorageDiskLines(stack, itemId, player, lines);
