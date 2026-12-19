@@ -155,7 +155,7 @@ final class ItemInspector {
         if (!cardItem && !etchingItem) {
             List<List<TooltipText.Segment>> attributes = List.of();
             try {
-                attributes = NativeChat.attributeLines(stack);
+                attributes = NativeChat.attributeLines(stack, player);
             } catch (Throwable failure) {
                 if (failure instanceof VirtualMachineError vme) {
                     throw vme;
@@ -165,6 +165,16 @@ final class ItemInspector {
                 lines = TooltipMerge.merge(lines, attributes);
             }
             if (!vaultItem) {
+                try {
+                    List<List<TooltipText.Segment>> postLines = DawnCraft.postAttributeLines(stack);
+                    if (!postLines.isEmpty()) {
+                        lines = TooltipMerge.merge(lines, postLines);
+                    }
+                } catch (Throwable failure) {
+                    if (failure instanceof VirtualMachineError vme) {
+                        throw vme;
+                    }
+                }
                 try {
                     List<List<TooltipText.Segment>> unbreakable = NativeChat.unbreakableLines(stack);
                     if (!unbreakable.isEmpty()) {

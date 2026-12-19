@@ -365,38 +365,75 @@ final class NativeChat {
     }
 
     static List<List<TooltipText.Segment>> attributeLines(ItemStack stack) {
+        return attributeLines(stack, null);
+    }
+
+    static List<List<TooltipText.Segment>> attributeLines(ItemStack stack, Player player) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        boolean vaultItem = VaultHunters.isVaultItem(stack);
         for (EquipmentSlot slot : EquipmentSlot.values()) {
-            com.google.common.collect.Multimap<Attribute, AttributeModifier> modifiers;
+            com.google.common.collect.Multimap<Attribute, AttributeModifier> modifiers = null;
             try {
                 modifiers = stack.getAttributeModifiers(slot);
             } catch (Throwable failure) {
                 if (failure instanceof VirtualMachineError vme) {
                     throw vme;
                 }
-                continue;
             }
             if (modifiers == null || modifiers.isEmpty()) {
-                continue;
-            }
-            List<ModifierEntry> slotEntries = new ArrayList<>();
-            java.util.Set<String> seen = new java.util.LinkedHashSet<>();
-            for (var entry : modifiers.entries()) {
-                Attribute attribute = entry.getKey();
-                AttributeModifier modifier = entry.getValue();
-                if (modifier.getAmount() == 0.0) {
-                    continue;
+                try {
+                    modifiers = stack.getItem().getAttributeModifiers(slot, stack);
+                } catch (Throwable failure) {
+                    if (failure instanceof VirtualMachineError vme) {
+                        throw vme;
+                    }
                 }
-                String descriptionId = attribute.getDescriptionId();
-                String identity = slot.getName() + "|" + descriptionId + "|" + modifier.getId()
-                    + "|" + modifier.getAmount() + "|" + modifier.getOperation();
-                if (!seen.add(identity)) {
-                    continue;
-                }
-                String name = cleanAttributeName(descriptionId, new TranslatableComponent(descriptionId).getString());
-                slotEntries.add(new ModifierEntry(descriptionId, name, modifier));
             }
-            List<List<TooltipText.Segment>> slotLines = renderSlotAttributes(slotEntries);
+            if (modifiers == null || modifiers.isEmpty()) {
+                try {
+                    modifiers = stack.getItem().getDefaultAttributeModifiers(slot);
+                } catch (Throwable failure) {
+                    if (failure instanceof VirtualMachineError vme) {
+                        throw vme;
+                    }
+                }
+            }
+            List<List<TooltipText.Segment>> slotLines = new ArrayList<>();
+            if (modifiers != null && !modifiers.isEmpty()) {
+                List<ModifierEntry> slotEntries = new ArrayList<>();
+                java.util.Set<String> seen = new java.util.LinkedHashSet<>();
+                for (var entry : modifiers.entries()) {
+                    Attribute attribute = entry.getKey();
+                    AttributeModifier modifier = entry.getValue();
+                    if (modifier.getAmount() == 0.0) {
+                        continue;
+                    }
+                    String descriptionId = attribute.getDescriptionId();
+                    String identity = slot.getName() + "|" + descriptionId + "|" + modifier.getId()
+                        + "|" + modifier.getAmount() + "|" + modifier.getOperation();
+                    if (!seen.add(identity)) {
+                        continue;
+                    }
+                    String name = cleanAttributeName(descriptionId, new TranslatableComponent(descriptionId).getString());
+                    slotEntries.add(new ModifierEntry(descriptionId, name, modifier));
+                }
+                slotLines.addAll(renderSlotAttributes(slotEntries));
+            }
+            if (slot == EquipmentSlot.MAINHAND && !vaultItem) {
+                List<List<TooltipText.Segment>> efStats = DawnCraft.epicFightMainHandStats(stack, player);
+                if (!efStats.isEmpty()) {
+                    int insertAt = 0;
+                    while (insertAt < slotLines.size()) {
+                        String p = TooltipText.plain(List.of(slotLines.get(insertAt)));
+                        if (p.contains("Attack Damage") || p.contains("Attack Speed")) {
+                            insertAt++;
+                        } else {
+                            break;
+                        }
+                    }
+                    slotLines.addAll(insertAt, efStats);
+                }
+            }
             if (!slotLines.isEmpty()) {
                 lines.add(List.of(new TooltipText.Segment(slotHeader(slot.getName()), HEADER_GRAY)));
                 lines.addAll(slotLines);

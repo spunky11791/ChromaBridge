@@ -81,7 +81,7 @@ final class DawnCraft {
             return List.of();
         }
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
-        collectIsolated(lines, "epicfight", () -> epicFightTooltip(stack));
+        collectIsolated(lines, "epicfight", () -> epicFightPreSlotTooltip(stack, player));
         collectIsolated(lines, "apotheosis", () -> apotheosisTooltip(stack));
         collectIsolated(lines, "irons_spellbooks", () -> ironsSpellbooksTooltip(stack));
         collectIsolated(lines, "blue_skies", () -> blueSkiesTooltip(stack));
@@ -89,6 +89,100 @@ final class DawnCraft {
         collectIsolated(lines, "curios", () -> curiosTooltip(stack, player));
         collectIsolated(lines, "create", () -> createTooltip(stack));
         return lines;
+    }
+
+    static List<List<TooltipText.Segment>> epicFightMainHandStats(ItemStack stack, Player player) {
+        if (stack == null || stack.isEmpty() || !loaded("epicfight")) {
+            return List.of();
+        }
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            Object cap = epicFightCapability(stack);
+            if (cap == null) {
+                return out;
+            }
+            Object style = epicFightStyle(cap, player);
+            Map<?, ?> dmgAttrs = epicFightDamageAttributes(cap, style);
+            if (dmgAttrs == null || dmgAttrs.isEmpty()) {
+                return out;
+            }
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> efAttrs = Class.forName(
+                "yesman.epicfight.world.entity.ai.attribute.EpicFightAttributes", false, cl);
+            Attribute armorNeg = resolveRegistryAttribute(efAttrs, "ARMOR_NEGATION");
+            Attribute impact = resolveRegistryAttribute(efAttrs, "IMPACT");
+            Attribute maxStrikes = resolveRegistryAttribute(efAttrs, "MAX_STRIKES");
+            if (armorNeg != null && dmgAttrs.get(armorNeg) instanceof AttributeModifier mod) {
+                double val = mod.getAmount() + attributeBaseValue(player, armorNeg);
+                if (val > 0.0) {
+                    out.add(List.of(new TooltipText.Segment(
+                        " " + new TranslatableComponent(armorNeg.getDescriptionId(), formatNumber(val)).getString(),
+                        DARK_GREEN)));
+                }
+            }
+            if (impact != null && dmgAttrs.get(impact) instanceof AttributeModifier mod) {
+                double val = mod.getAmount() + attributeBaseValue(player, impact);
+                if (val > 0.0) {
+                    int kb = net.minecraft.world.item.enchantment.EnchantmentHelper.getItemEnchantmentLevel(
+                        net.minecraft.world.item.enchantment.Enchantments.KNOCKBACK, stack);
+                    val *= (1.0 + 0.12 * kb);
+                    out.add(List.of(new TooltipText.Segment(
+                        " " + new TranslatableComponent(impact.getDescriptionId(), formatNumber(val)).getString(),
+                        DARK_GREEN)));
+                }
+            }
+            if (maxStrikes != null && dmgAttrs.get(maxStrikes) instanceof AttributeModifier mod) {
+                double val = mod.getAmount() + attributeBaseValue(player, maxStrikes);
+                if (val > 0.0) {
+                    out.add(List.of(new TooltipText.Segment(
+                        " " + new TranslatableComponent(maxStrikes.getDescriptionId(), formatNumber(val)).getString(),
+                        DARK_GREEN)));
+                }
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return out;
+    }
+
+    static List<List<TooltipText.Segment>> postAttributeLines(ItemStack stack) {
+        if (stack == null || stack.isEmpty()) {
+            return List.of();
+        }
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        collectIsolated(out, "enchantlimiter", () -> enchantLimiterTooltip(stack));
+        return out;
+    }
+
+    private static List<List<TooltipText.Segment>> enchantLimiterTooltip(ItemStack stack) {
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            if (!stack.isEnchantable() && !stack.isEnchanted()
+                && !(stack.getItem() instanceof net.minecraft.world.item.EnchantedBookItem)) {
+                return out;
+            }
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> limiter = Class.forName("jackiecrazy.enchantlimiter.EnchantLimiter", false, cl);
+            double used = ((Number) limiter.getMethod("getUsedEnchantPoints", ItemStack.class).invoke(null, stack)).doubleValue();
+            double total = ((Number) limiter.getMethod("getTotalEnchantPoints", ItemStack.class).invoke(null, stack)).doubleValue();
+            String prefix = "Enchantment Points: ";
+            if (used > total) {
+                out.add(List.of(
+                    new TooltipText.Segment(prefix, 0xFFFFFF),
+                    new TooltipText.Segment(Double.toString(used), RED),
+                    new TooltipText.Segment("/" + total, 0xFFFFFF)
+                ));
+            } else {
+                out.add(List.of(new TooltipText.Segment(prefix + used + "/" + total, 0xFFFFFF)));
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return out;
     }
 
     private static void collectIsolated(
@@ -184,54 +278,153 @@ final class DawnCraft {
         return null;
     }
 
-    private static List<List<TooltipText.Segment>> epicFightTooltip(ItemStack stack) {
-        List<List<TooltipText.Segment>> out = new ArrayList<>();
+    private static Object epicFightCapability(ItemStack stack) throws Throwable {
+        ClassLoader cl = DawnCraft.class.getClassLoader();
+        Class<?> capsClass = Class.forName("yesman.epicfight.world.capabilities.EpicFightCapabilities", false, cl);
+        Class<?> capItemClass = Class.forName("yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
+        Object cap = capsClass.getMethod("getItemStackCapabilityOr", ItemStack.class, capItemClass)
+            .invoke(null, stack, null);
+        if (cap == null || Boolean.TRUE.equals(capItemClass.getMethod("isEmpty").invoke(cap))) {
+            return null;
+        }
+        return cap;
+    }
+
+    private static Object epicFightPlayerPatch(Player player) {
+        if (player == null) {
+            return null;
+        }
         try {
             ClassLoader cl = DawnCraft.class.getClassLoader();
             Class<?> capsClass = Class.forName("yesman.epicfight.world.capabilities.EpicFightCapabilities", false, cl);
-            Class<?> capItemClass = Class.forName("yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
-            Object cap = capsClass.getMethod("getItemStackCapabilityOr", ItemStack.class, capItemClass)
-                .invoke(null, stack, null);
-            if (cap == null || Boolean.TRUE.equals(capItemClass.getMethod("isEmpty").invoke(cap))) {
-                return out;
+            Class<?> serverPatchClass = Class.forName(
+                "yesman.epicfight.world.capabilities.entitypatch.player.ServerPlayerPatch", false, cl);
+            return capsClass.getMethod("getEntityPatch", net.minecraft.world.entity.Entity.class, Class.class)
+                .invoke(null, player, serverPatchClass);
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
             }
+            return null;
+        }
+    }
+
+    private static Object epicFightStyle(Object cap, Player player) {
+        try {
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> capItemClass = Class.forName("yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
             Class<?> livingPatchClass = Class.forName(
                 "yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch", false, cl);
+            Object patch = epicFightPlayerPatch(player);
+            try {
+                Object style = capItemClass.getMethod("getStyle", livingPatchClass).invoke(cap, patch);
+                if (style != null) {
+                    return style;
+                }
+            } catch (Throwable ignored) {
+            }
+            var attrMapField = capItemClass.getDeclaredField("attributeMap");
+            attrMapField.setAccessible(true);
+            Object mapObj = attrMapField.get(cap);
+            if (mapObj instanceof Map<?, ?> map && !map.isEmpty()) {
+                return map.keySet().iterator().next();
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return null;
+    }
+
+    private static Map<?, ?> epicFightDamageAttributes(Object cap, Object style) {
+        try {
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> capItemClass = Class.forName("yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
+            if (style != null) {
+                Class<?> styleClass = Class.forName("yesman.epicfight.world.capabilities.item.Style", false, cl);
+                Object dmgAttrsObj = capItemClass.getMethod("getDamageAttributesInCondition", styleClass)
+                    .invoke(cap, style);
+                if (dmgAttrsObj instanceof Map<?, ?> map && !map.isEmpty()) {
+                    return map;
+                }
+            }
+            var attrMapField = capItemClass.getDeclaredField("attributeMap");
+            attrMapField.setAccessible(true);
+            Object mapObj = attrMapField.get(cap);
+            if (mapObj instanceof Map<?, ?> outer) {
+                for (Object value : outer.values()) {
+                    if (value instanceof Map<?, ?> inner && !inner.isEmpty()) {
+                        return inner;
+                    }
+                }
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return null;
+    }
+
+    private static Attribute resolveRegistryAttribute(Class<?> efAttrs, String fieldName) {
+        try {
+            Object regObj = efAttrs.getField(fieldName).get(null);
+            if (regObj != null) {
+                Object val = regObj.getClass().getMethod("get").invoke(regObj);
+                if (val instanceof Attribute attr) {
+                    return attr;
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
+    }
+
+    private static double attributeBaseValue(Player player, Attribute attr) {
+        if (player != null) {
+            var inst = player.getAttribute(attr);
+            if (inst != null) {
+                return inst.getBaseValue();
+            }
+        }
+        return attr.getDefaultValue();
+    }
+
+    private static List<List<TooltipText.Segment>> epicFightPreSlotTooltip(ItemStack stack, Player player) {
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            Object cap = epicFightCapability(stack);
+            if (cap == null) {
+                return out;
+            }
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> capItemClass = Class.forName("yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
             Class<?> styleClass = Class.forName("yesman.epicfight.world.capabilities.item.Style", false, cl);
-            Object style = capItemClass.getMethod("getStyle", livingPatchClass).invoke(cap, (Object) null);
+            Object style = epicFightStyle(cap, player);
             if (style != null) {
                 Object canOffhand = styleClass.getMethod("canUseOffhand").invoke(style);
                 if (Boolean.FALSE.equals(canOffhand)) {
                     out.add(List.of(new TooltipText.Segment(
                         new TranslatableComponent("attribute.name.epicfight.twohanded").getString(), DARK_GRAY)));
                 }
-                Object dmgAttrsObj = capItemClass.getMethod("getDamageAttributesInCondition", styleClass)
-                    .invoke(cap, style);
-                if (dmgAttrsObj instanceof Map<?, ?> dmgAttrs) {
-                    for (Map.Entry<?, ?> entry : dmgAttrs.entrySet()) {
-                        if (entry.getKey() instanceof Attribute attr && entry.getValue() instanceof AttributeModifier mod) {
-                            double amount = mod.getAmount();
-                            if (amount != 0.0) {
-                                String label = attributeLabel(attr);
-                                out.add(List.of(new TooltipText.Segment(
-                                    " " + formatNumber(amount) + " " + label, DARK_GREEN)));
-                            }
-                        }
-                    }
-                }
             }
             Class<?> playerPatchClass = Class.forName(
                 "yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch", false, cl);
-            Object skill = capItemClass.getMethod("getInnateSkill", playerPatchClass, ItemStack.class)
-                .invoke(cap, null, stack);
-            if (skill != null) {
-                Object display = skill.getClass().getMethod("getDisplayName").invoke(skill);
-                if (display instanceof Component comp && !comp.getString().isBlank()) {
-                    out.add(List.of(
-                        new TooltipText.Segment("Innate Skill: ", GRAY),
-                        new TooltipText.Segment(comp.getString(), GOLD)
-                    ));
+            Object patch = epicFightPlayerPatch(player);
+            try {
+                Object skill = capItemClass.getMethod("getInnateSkill", playerPatchClass, ItemStack.class)
+                    .invoke(cap, patch, stack);
+                if (skill != null) {
+                    Object display = skill.getClass().getMethod("getDisplayName").invoke(skill);
+                    if (display instanceof Component comp && !comp.getString().isBlank()) {
+                        out.add(List.of(
+                            new TooltipText.Segment("Innate Skill: ", GRAY),
+                            new TooltipText.Segment(comp.getString(), GOLD)
+                        ));
+                    }
                 }
+            } catch (Throwable ignored) {
             }
             Class<?> armorCapClass = Class.forName(
                 "yesman.epicfight.world.capabilities.item.ArmorCapability", false, cl);
