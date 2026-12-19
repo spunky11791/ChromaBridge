@@ -37,6 +37,9 @@ final class DawnCraft {
     private static final int DARK_GRAY = 0x555555;
     private static final int GRAY = 0xAAAAAA;
     private static final int DARK_GREEN = 0x00AA00;
+    private static final int DARK_AQUA = 0x00AAAA;
+    private static final int DARK_RED = 0xAA0000;
+    private static final int DARK_PURPLE = 0xAA00AA;
     private static final int AQUA = 0x55FFFF;
     private static final int BLUE = 0x5555FF;
     private static final int RED = 0xFF5555;
@@ -84,8 +87,14 @@ final class DawnCraft {
         collectIsolated(lines, "epicfight", () -> epicFightPreSlotTooltip(stack, player));
         collectIsolated(lines, "apotheosis", () -> apotheosisTooltip(stack));
         collectIsolated(lines, "irons_spellbooks", () -> ironsSpellbooksTooltip(stack));
+        collectIsolated(lines, "bloodandmadness", () -> bloodAndMadnessTooltip(stack));
+        collectIsolated(lines, "darksouls", () -> darkerSoulsTooltip(stack));
         collectIsolated(lines, "blue_skies", () -> blueSkiesTooltip(stack));
         collectIsolated(lines, "obscure_api", () -> obscureApiTooltip(stack));
+        collectIsolated(lines, "ob_core", () -> obscuriaEssentialsTooltip(stack));
+        collectIsolated(lines, "goblinsanddungeons", () -> goblinsAndDungeonsTooltip(stack));
+        collectIsolated(lines, "dawncraft", () -> dawnCraftMaskTooltip(stack));
+        collectIsolated(lines, "mlib", () -> majruszItemSetTooltip(stack, player));
         collectIsolated(lines, "curios", () -> curiosTooltip(stack, player));
         collectIsolated(lines, "create", () -> createTooltip(stack));
         return lines;
@@ -617,6 +626,211 @@ final class DawnCraft {
                 throw vme;
             }
         }
+    }
+
+    private static List<List<TooltipText.Segment>> bloodAndMadnessTooltip(ItemStack stack) {
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> weaponClass = Class.forName(
+                "com.nitespring.bloodborne.common.items.weapons.parent.BloodborneWeapon", false, cl);
+            Item item = stack.getItem();
+            if (!weaponClass.isInstance(item)) {
+                return out;
+            }
+            if (readBooleanField(weaponClass, item, "isSerrated")) {
+                out.add(List.of(new TooltipText.Segment("Serrated", GRAY)));
+            }
+            if (readBooleanField(weaponClass, item, "isRighteous")) {
+                out.add(List.of(new TooltipText.Segment("Righteous", GRAY)));
+            }
+            Class<?> calcClass = Class.forName(
+                "com.nitespring.bloodborne.core.helpers.AttackDamageCalculators", false, cl);
+            float scale = ((Number) calcClass.getMethod("calculateDisplayDamageValues", ItemStack.class)
+                .invoke(null, stack)).floatValue();
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "physicalDamage") * scale, " Physical Damage", GRAY);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "fireDamage") * scale, " Fire Damage", GOLD);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "boltDamage") * scale, " Bolt Damage", AQUA);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "arcaneDamage") * scale, " Arcane Damage", DARK_AQUA);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "bloodDamage") * scale, " Blood Damage", DARK_RED);
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return out;
+    }
+
+    private static List<List<TooltipText.Segment>> darkerSoulsTooltip(ItemStack stack) {
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> weaponClass = Class.forName(
+                "com.nitespring.darksouls.common.items.weapons.parent.DarkSoulsCustomWeapon", false, cl);
+            Item item = stack.getItem();
+            if (!weaponClass.isInstance(item)) {
+                return out;
+            }
+            CompoundTag tag = stack.getTag();
+            int level = tag != null && tag.contains("DSLevel") ? tag.getInt("DSLevel") : 0;
+            if (level > 0) {
+                out.add(List.of(new TooltipText.Segment("+" + level, GRAY)));
+            }
+            float dmgVar = readFloatField(weaponClass, item, "dmgVar");
+            double scale = 1.0 + dmgVar * level;
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "physicalDamage") * scale, " Physical Damage", GRAY);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "fireDamage") * scale, " Fire Damage", DARK_RED);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "magicDamage") * scale, " Magic Damage", AQUA);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "lightningDamage") * scale, " Lightning Damage", YELLOW);
+            addScaledDamageLine(out, readFloatField(weaponClass, item, "darkDamage") * scale, " Dark Damage", DARK_PURPLE);
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return out;
+    }
+
+    private static void addScaledDamageLine(
+        List<List<TooltipText.Segment>> out, double value, String label, int rgb
+    ) {
+        double rounded = Math.round(value * 100.0) / 100.0;
+        if (rounded > 0.0) {
+            out.add(List.of(new TooltipText.Segment(formatNumber(rounded) + label, rgb)));
+        }
+    }
+
+    private static boolean readBooleanField(Class<?> owner, Object instance, String name) {
+        try {
+            var field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.getBoolean(instance);
+        } catch (Throwable ignored) {
+            return false;
+        }
+    }
+
+    private static float readFloatField(Class<?> owner, Object instance, String name) {
+        try {
+            var field = owner.getDeclaredField(name);
+            field.setAccessible(true);
+            return field.getFloat(instance);
+        } catch (Throwable ignored) {
+            return 0.0f;
+        }
+    }
+
+    private static List<List<TooltipText.Segment>> obscuriaEssentialsTooltip(ItemStack stack) {
+        ResourceLocation id = Registry.ITEM.getKey(stack.getItem());
+        if (id == null || !"ob_core".equals(id.getNamespace())) {
+            return List.of();
+        }
+        String path = id.getPath();
+        String keyBase = "lance_of_northern_star".equals(path) ? "northern_star" : path;
+        Language lang = Language.getInstance();
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        String[] candidates = {
+            "ability." + keyBase + "_active",
+            "ability." + keyBase + "_active_line1",
+            "ability." + keyBase + "_active_line2",
+            "ability." + keyBase + "_passive_line1",
+            "ability." + keyBase + "_passive_line2",
+            "ability." + keyBase + "_line1",
+            "ability." + keyBase + "_line2",
+            "ability." + keyBase + "_line3"
+        };
+        for (String key : candidates) {
+            if (lang.has(key)) {
+                out.add(List.of(new TooltipText.Segment(new TranslatableComponent(key).getString(), GOLD)));
+            }
+        }
+        return out;
+    }
+
+    private static List<List<TooltipText.Segment>> goblinsAndDungeonsTooltip(ItemStack stack) {
+        ResourceLocation id = Registry.ITEM.getKey(stack.getItem());
+        if (id == null || !"goblinsanddungeons".equals(id.getNamespace())) {
+            return List.of();
+        }
+        String langKey = switch (id.getPath()) {
+            case "goblin_crown" -> "goblin_crown";
+            case "ring_of_health" -> "health_ring";
+            case "ring_of_stealth" -> "stealth_ring";
+            case "ring_of_glory" -> "glory_ring";
+            case "ring_of_experience" -> "experience_ring";
+            default -> null;
+        };
+        if (langKey != null && Language.getInstance().has(langKey)) {
+            return List.of(List.of(new TooltipText.Segment(new TranslatableComponent(langKey).getString(), GRAY)));
+        }
+        return List.of();
+    }
+
+    private static List<List<TooltipText.Segment>> dawnCraftMaskTooltip(ItemStack stack) {
+        try {
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> tagsClass = Class.forName("com.afunproject.dawncraft.DCItemTags", false, cl);
+            Object masksTagObj = tagsClass.getField("MASKS").get(null);
+            if (!(masksTagObj instanceof net.minecraft.tags.TagKey<?> rawTag)) {
+                return List.of();
+            }
+            @SuppressWarnings("unchecked")
+            net.minecraft.tags.TagKey<Item> masksTag = (net.minecraft.tags.TagKey<Item>) rawTag;
+            if (!stack.is(masksTag)) {
+                return List.of();
+            }
+            ResourceLocation id = Registry.ITEM.getKey(stack.getItem());
+            if (id != null && "mask_of_athora".equals(id.getPath())) {
+                return List.of();
+            }
+            if (Language.getInstance().has("tooltip.dawncraft.mask")) {
+                return List.of(List.of(new TooltipText.Segment(
+                    new TranslatableComponent("tooltip.dawncraft.mask").getString(), DARK_PURPLE)));
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return List.of();
+    }
+
+    private static List<List<TooltipText.Segment>> majruszItemSetTooltip(ItemStack stack, Player player) {
+        if (player == null) {
+            return List.of();
+        }
+        List<List<TooltipText.Segment>> out = new ArrayList<>();
+        try {
+            ClassLoader cl = DawnCraft.class.getClassLoader();
+            Class<?> itemSetClass = Class.forName("com.mlib.itemsets.ItemSet", false, cl);
+            Class<?> tooltipClass = Class.forName("com.mlib.itemsets.ItemSetTooltip", false, cl);
+            Object setsObj = itemSetClass.getField("ITEM_SETS").get(null);
+            if (!(setsObj instanceof List<?> sets) || sets.isEmpty()) {
+                return out;
+            }
+            Method isPartOfSet = itemSetClass.getMethod("isPartOfSet", ItemStack.class);
+            Method addItemList = tooltipClass.getDeclaredMethod("addItemList", List.class, itemSetClass, Player.class);
+            Method addBonusList = tooltipClass.getDeclaredMethod("addBonusList", List.class, itemSetClass, Player.class);
+            addItemList.setAccessible(true);
+            addBonusList.setAccessible(true);
+            List<Component> raw = new ArrayList<>();
+            for (Object set : sets) {
+                if (set != null && Boolean.TRUE.equals(isPartOfSet.invoke(set, stack))) {
+                    addItemList.invoke(null, raw, set, player);
+                    addBonusList.invoke(null, raw, set, player);
+                }
+            }
+            for (Component comp : raw) {
+                if (comp != null && !comp.getString().isBlank()) {
+                    out.addAll(NativeChat.segments(comp));
+                }
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return out;
     }
 
     private static List<List<TooltipText.Segment>> blueSkiesTooltip(ItemStack stack) {

@@ -116,8 +116,12 @@ final class ItemInspector {
         }
         Integer customNameRgb = nameColor(name);
         String modRarityName = vault != null ? vault.name() : (dcRarity == null ? null : dcRarity.name());
-        Integer modRarityRgb = vault != null && vault.rgb() >= 0 ? vault.rgb()
-            : (dcRarity == null ? null : dcRarity.rgb());
+        Integer modRarityRgb = null;
+        if (vault != null && vault.rgb() >= 0) {
+            modRarityRgb = Integer.valueOf(vault.rgb());
+        } else if (dcRarity != null) {
+            modRarityRgb = Integer.valueOf(dcRarity.rgb());
+        }
         ItemRarity.Result resolvedRarity = ItemRarity.resolve(modRarityName,
             modRarityRgb, nameColor(name, lines),
             vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, vaultItem);
@@ -185,6 +189,7 @@ final class ItemInspector {
                         throw vme;
                     }
                 }
+                lines = stripClientShiftPrompts(lines);
             }
         }
         return new Inspection(name, lines, rarity.name(), rarity.rgb());
@@ -299,6 +304,24 @@ final class ItemInspector {
             return List.copyOf(result);
         }
         return lines;
+    }
+
+    private static List<List<TooltipText.Segment>> stripClientShiftPrompts(
+        List<List<TooltipText.Segment>> lines
+    ) {
+        List<List<TooltipText.Segment>> filtered = new ArrayList<>(lines.size());
+        for (List<TooltipText.Segment> line : lines) {
+            String plain = TooltipText.plain(List.of(line)).strip().toLowerCase(Locale.ROOT);
+            if (plain.equals("press shift for more information")
+                || plain.equals("hold [shift] for more information")
+                || plain.equals("hold [shift] for summary")
+                || plain.equals("hold shift for individual costs...")
+                || plain.contains("hold shift to expand")) {
+                continue;
+            }
+            filtered.add(line);
+        }
+        return List.copyOf(filtered);
     }
 
     private static int resolveVanillaRarityRgb(Rarity vanilla) {

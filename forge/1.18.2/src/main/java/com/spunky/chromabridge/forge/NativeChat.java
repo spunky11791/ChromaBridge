@@ -417,7 +417,7 @@ final class NativeChat {
                     String name = cleanAttributeName(descriptionId, new TranslatableComponent(descriptionId).getString());
                     slotEntries.add(new ModifierEntry(descriptionId, name, modifier));
                 }
-                slotLines.addAll(renderSlotAttributes(slotEntries));
+                slotLines.addAll(renderSlotAttributes(slotEntries, player, vaultItem));
             }
             if (slot == EquipmentSlot.MAINHAND && !vaultItem) {
                 List<List<TooltipText.Segment>> efStats = DawnCraft.epicFightMainHandStats(stack, player);
@@ -478,7 +478,9 @@ final class NativeChat {
             : raw;
     }
 
-    private static List<List<TooltipText.Segment>> renderSlotAttributes(List<ModifierEntry> entries) {
+    private static List<List<TooltipText.Segment>> renderSlotAttributes(
+        List<ModifierEntry> entries, Player player, boolean vaultItem
+    ) {
         java.util.Map<String, List<ModifierEntry>> byAttribute = new java.util.LinkedHashMap<>();
         for (ModifierEntry entry : entries) {
             byAttribute.computeIfAbsent(entry.descriptionId(), key -> new ArrayList<>()).add(entry);
@@ -488,7 +490,7 @@ final class NativeChat {
             String descriptionId = attrEntries.get(0).descriptionId();
             String attributeName = attrEntries.get(0).attributeName();
             boolean isKnockbackResistance = descriptionId.equals("attribute.name.generic.knockback_resistance");
-            double baseOffset = basePlayerOffset(attrEntries);
+            double baseOffset = basePlayerOffset(attrEntries, player, vaultItem);
             boolean hasBase = baseOffset > 0.0;
 
             double addValueSum = 0.0;
@@ -580,14 +582,26 @@ final class NativeChat {
         return lines;
     }
 
-    private static double basePlayerOffset(List<ModifierEntry> entries) {
+    private static double basePlayerOffset(List<ModifierEntry> entries, Player player, boolean vaultItem) {
         for (ModifierEntry entry : entries) {
             AttributeModifier mod = entry.modifier();
             if (mod.getOperation() == AttributeModifier.Operation.ADDITION) {
                 if (BASE_ATTACK_DAMAGE_UUID.equals(mod.getId())) {
+                    if (!vaultItem && player != null) {
+                        try {
+                            return player.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_DAMAGE);
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     return 1.0;
                 }
                 if (BASE_ATTACK_SPEED_UUID.equals(mod.getId())) {
+                    if (!vaultItem && player != null) {
+                        try {
+                            return player.getAttributeBaseValue(net.minecraft.world.entity.ai.attributes.Attributes.ATTACK_SPEED);
+                        } catch (Throwable ignored) {
+                        }
+                    }
                     return 4.0;
                 }
             }

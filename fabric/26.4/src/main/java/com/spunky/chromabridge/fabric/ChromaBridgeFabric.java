@@ -174,8 +174,16 @@ public final class ChromaBridgeFabric implements ModInitializer {
             appendHelpLine(help, "/chromabridge itemdump", "Inspect held item data");
             appendHelpLine(help, "/chromabridge reload", "Reload configuration");
         }
-        source.sendSuccess(() -> help, false);
+        sendFeedback(source, help);
         return 1;
+    }
+
+    private static void sendFeedback(CommandSourceStack source, Component message) {
+        if (source.getEntity() instanceof ServerPlayer player) {
+            player.sendSystemMessage(message);
+        } else {
+            source.sendSuccess(() -> message, false);
+        }
     }
 
     private static void appendHelpLine(MutableComponent message, String command, String description) {
@@ -191,7 +199,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
     private int showStatus(CommandSourceStack source) {
         BridgeConfig config = runtime.config();
         BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
-        source.sendSuccess(() -> statusMessage(config, status), false);
+        sendFeedback(source, statusMessage(config, status));
         return 1;
     }
 
@@ -260,16 +268,16 @@ public final class ChromaBridgeFabric implements ModInitializer {
             source.sendFailure(bridgeMessage("The configured Discord invite URL is invalid."));
             return 0;
         }
-        source.sendSuccess(() -> bridgeMessage("Join the Discord server")
+        sendFeedback(source, bridgeMessage("Join the Discord server")
             .withStyle(style -> style.withColor(0x55FFFF).withUnderlined(true)
-                .withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(invite.trim())))), false);
+                .withClickEvent(new net.minecraft.network.chat.ClickEvent.OpenUrl(java.net.URI.create(invite.trim())))));
         return 1;
     }
 
     private int setEnabled(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setEnabled(enabled);
-            source.sendSuccess(() -> bridgeMessage("Relay " + (enabled ? "enabled" : "disabled") + "."), false);
+            sendFeedback(source, bridgeMessage("Relay " + (enabled ? "enabled" : "disabled") + "."));
             return 1;
         } catch (IOException exception) {
             LOGGER.log(System.Logger.Level.ERROR, "Could not persist ChromaBridge relay state", exception);
@@ -371,7 +379,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
     private int setItemSharing(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setItemSharing(enabled);
-            source.sendSuccess(() -> bridgeMessage("Item sharing " + (enabled ? "enabled." : "disabled.")), false);
+            sendFeedback(source, bridgeMessage("Item sharing " + (enabled ? "enabled." : "disabled.")));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -381,7 +389,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
     private int setServerMessages(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setShowServerMessages(enabled);
-            source.sendSuccess(() -> bridgeMessage("Server messages " + (enabled ? "enabled." : "disabled.")), false);
+            sendFeedback(source, bridgeMessage("Server messages " + (enabled ? "enabled." : "disabled.")));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -391,8 +399,8 @@ public final class ChromaBridgeFabric implements ModInitializer {
     private int setAngleNames(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setAngleBracketChatNames(enabled);
-            source.sendSuccess(() -> bridgeMessage("Angle-bracket chat names "
-                + (enabled ? "enabled." : "disabled.")), false);
+            sendFeedback(source, bridgeMessage("Angle-bracket chat names "
+                + (enabled ? "enabled." : "disabled.")));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -403,8 +411,8 @@ public final class ChromaBridgeFabric implements ModInitializer {
         try {
             BridgeConfig config = runtime.reload();
             updatePlayerStatus();
-            source.sendSuccess(() -> bridgeMessage("Configuration reloaded; relay "
-                + (config.enabled() ? "enabled." : "disabled.")), false);
+            sendFeedback(source, bridgeMessage("Configuration reloaded; relay "
+                + (config.enabled() ? "enabled." : "disabled.")));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -428,7 +436,7 @@ public final class ChromaBridgeFabric implements ModInitializer {
                 return 0;
             }
             for (String line : raw ? NativeChat.dumpRaw(held, player) : NativeChat.dump(held, player)) {
-                source.sendSuccess(() -> Component.literal(line), false);
+                sendFeedback(source, Component.literal(line));
                 if (raw) {
                 LOGGER.log(System.Logger.Level.INFO, "itemdump raw:\n{0}", NativeChat.dumpRawFull(held));
             } else {

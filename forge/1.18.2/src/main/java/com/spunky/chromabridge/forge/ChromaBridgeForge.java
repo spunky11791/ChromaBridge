@@ -346,14 +346,22 @@ public final class ChromaBridgeForge {
             appendStatusLine(message, "/chromabridge itemdump", " - Inspect held item data", ChatFormatting.AQUA);
             appendStatusLine(message, "/chromabridge reload", " - Reload configuration", ChatFormatting.AQUA);
         }
-        source.sendSuccess(message, false);
+        sendFeedback(source, message);
         return 1;
+    }
+
+    private static void sendFeedback(CommandSourceStack source, net.minecraft.network.chat.Component message) {
+        if (source.getEntity() instanceof ServerPlayer player) {
+            player.sendMessage(message, new UUID(0L, 0L));
+        } else {
+            source.sendSuccess(message, false);
+        }
     }
 
     private int showStatus(CommandSourceStack source) {
         BridgeConfig config = runtime.config();
         BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
-        source.sendSuccess(statusMessage(config, status), false);
+        sendFeedback(source, statusMessage(config, status));
         return 1;
     }
 
@@ -404,7 +412,7 @@ public final class ChromaBridgeForge {
         message.append(new TextComponent("Join the Discord server")
             .withStyle(style -> style.withColor(ChatFormatting.AQUA).withUnderlined(true)
                 .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, safeUrl))));
-        source.sendSuccess(message, false);
+        sendFeedback(source, message);
         return 1;
     }
 
@@ -446,8 +454,8 @@ public final class ChromaBridgeForge {
     private int setEnabled(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setEnabled(enabled);
-            source.sendSuccess(statusNotice("Relay: ", enabled ? "Enabled" : "Disabled",
-                enabled ? ChatFormatting.GREEN : ChatFormatting.RED), false);
+            sendFeedback(source, statusNotice("Relay: ", enabled ? "Enabled" : "Disabled",
+                enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
             return 1;
         } catch (IOException exception) {
             LOGGER.log(System.Logger.Level.ERROR, "Could not persist ChromaBridge relay state", exception);
@@ -459,8 +467,8 @@ public final class ChromaBridgeForge {
     private int setItemSharing(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setItemSharing(enabled);
-            source.sendSuccess(statusNotice("Item Sharing: ", enabled ? "ON" : "OFF",
-                enabled ? ChatFormatting.GREEN : ChatFormatting.RED), false);
+            sendFeedback(source, statusNotice("Item Sharing: ", enabled ? "ON" : "OFF",
+                enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -470,8 +478,8 @@ public final class ChromaBridgeForge {
     private int setServerMessages(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setShowServerMessages(enabled);
-            source.sendSuccess(statusNotice("Server Messages: ", enabled ? "ON" : "OFF",
-                enabled ? ChatFormatting.GREEN : ChatFormatting.RED), false);
+            sendFeedback(source, statusNotice("Server Messages: ", enabled ? "ON" : "OFF",
+                enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -481,8 +489,8 @@ public final class ChromaBridgeForge {
     private int setAngleBracketChatNames(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setAngleBracketChatNames(enabled);
-            source.sendSuccess(statusNotice("Name Brackets: ", enabled ? "ON" : "OFF",
-                enabled ? ChatFormatting.GREEN : ChatFormatting.RED), false);
+            sendFeedback(source, statusNotice("Name Brackets: ", enabled ? "ON" : "OFF",
+                enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -497,7 +505,7 @@ public final class ChromaBridgeForge {
             appendStatusLine(message, "Configuration: ", "Reloaded", ChatFormatting.GREEN);
             appendStatusLine(message, "Relay: ", config.enabled() ? "Enabled" : "Disabled",
                 config.enabled() ? ChatFormatting.GREEN : ChatFormatting.RED);
-            source.sendSuccess(message, false);
+            sendFeedback(source, message);
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -530,7 +538,7 @@ public final class ChromaBridgeForge {
             for (String line : lines) {
                 appendStatusLine(message, "", line, ChatFormatting.WHITE);
             }
-            source.sendSuccess(message, false);
+            sendFeedback(source, message);
             return 1;
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
             source.sendFailure(statusNotice("Command: ", "Players only", ChatFormatting.RED));

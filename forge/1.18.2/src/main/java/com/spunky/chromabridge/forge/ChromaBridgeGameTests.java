@@ -721,6 +721,19 @@ public final class ChromaBridgeGameTests {
             helper.fail("CustomModelData should be suppressed on non-Vault items: " + plain);
             return;
         }
+        ItemStack ironSword = new ItemStack(Items.IRON_SWORD);
+        ItemInspector.Inspection ironInspected = ItemInspector.inspect(ironSword, null);
+        ItemCard ironCard = NativeChat.card(ironSword, null);
+        if (ironInspected == null || ironCard == null
+            || !ironCard.details().contains("When in Main Hand:")
+            || !ironCard.details().contains("Attack Damage")
+            || !ironCard.details().contains("Attack Speed")
+            || !ironCard.ansiDetails().contains("When in Main Hand:")
+            || !ironCard.ansiDetails().contains("Attack Damage")) {
+            helper.fail("Non-Vault weapon inspection should render full main-hand stats without falling back: "
+                + (ironCard == null ? "null" : ironCard.details()));
+            return;
+        }
         helper.succeed();
     }
 }

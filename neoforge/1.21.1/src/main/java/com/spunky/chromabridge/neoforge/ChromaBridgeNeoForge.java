@@ -343,8 +343,16 @@ public final class ChromaBridgeNeoForge {
             appendHelpLine(help, "/chromabridge itemdump", "Inspect held item data");
             appendHelpLine(help, "/chromabridge reload", "Reload configuration");
         }
-        source.sendSuccess(() -> help, false);
+        sendFeedback(source, help);
         return 1;
+    }
+
+    private static void sendFeedback(CommandSourceStack source, Component message) {
+        if (source.getEntity() instanceof ServerPlayer player) {
+            player.sendSystemMessage(message);
+        } else {
+            source.sendSuccess(() -> message, false);
+        }
     }
 
     private static void appendHelpLine(MutableComponent message, String command, String description) {
@@ -355,7 +363,7 @@ public final class ChromaBridgeNeoForge {
     private int showStatus(CommandSourceStack source) {
         BridgeConfig config = runtime.config();
         BridgeRuntime.StatusSnapshot status = runtime.statusSnapshot();
-        source.sendSuccess(() -> statusMessage(config, status), false);
+        sendFeedback(source, statusMessage(config, status));
         return 1;
     }
 
@@ -424,17 +432,17 @@ public final class ChromaBridgeNeoForge {
             source.sendFailure(bridgeMessage("The configured Discord invite URL is invalid."));
             return 0;
         }
-        source.sendSuccess(() -> bridgeMessage("Join the Discord server")
+        sendFeedback(source, bridgeMessage("Join the Discord server")
             .withStyle(style -> style.withColor(0x55FFFF).withUnderlined(true)
-                .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, invite.trim()))), false);
+                .withClickEvent(new ClickEvent(ClickEvent.Action.OPEN_URL, invite.trim()))));
         return 1;
     }
 
     private int setEnabled(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setEnabled(enabled);
-            source.sendSuccess(() -> statusReply("Relay: ", enabled ? "Enabled" : "Disabled",
-                enabled ? ChatFormatting.GREEN : ChatFormatting.RED), false);
+            sendFeedback(source, statusReply("Relay: ", enabled ? "Enabled" : "Disabled",
+                enabled ? ChatFormatting.GREEN : ChatFormatting.RED));
             return 1;
         } catch (IOException exception) {
             LOGGER.log(System.Logger.Level.ERROR, "Could not persist ChromaBridge relay state", exception);
@@ -446,7 +454,7 @@ public final class ChromaBridgeNeoForge {
     private int setItemSharing(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setItemSharing(enabled);
-            source.sendSuccess(() -> toggleReply("Item Sharing: ", enabled), false);
+            sendFeedback(source, toggleReply("Item Sharing: ", enabled));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -456,7 +464,7 @@ public final class ChromaBridgeNeoForge {
     private int setServerMessages(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setShowServerMessages(enabled);
-            source.sendSuccess(() -> toggleReply("Server Messages: ", enabled), false);
+            sendFeedback(source, toggleReply("Server Messages: ", enabled));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -466,7 +474,7 @@ public final class ChromaBridgeNeoForge {
     private int setAngleNames(CommandSourceStack source, boolean enabled) {
         try {
             runtime.setAngleBracketChatNames(enabled);
-            source.sendSuccess(() -> toggleReply("Name Brackets: ", enabled), false);
+            sendFeedback(source, toggleReply("Name Brackets: ", enabled));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -477,9 +485,9 @@ public final class ChromaBridgeNeoForge {
         try {
             BridgeConfig config = runtime.reload();
             updatePlayerStatus();
-            source.sendSuccess(() -> statusReply("Configuration: ",
+            sendFeedback(source, statusReply("Configuration: ",
                 config.enabled() ? "Reloaded (Enabled)" : "Reloaded (Disabled)",
-                config.enabled() ? ChatFormatting.GREEN : ChatFormatting.RED), false);
+                config.enabled() ? ChatFormatting.GREEN : ChatFormatting.RED));
             return 1;
         } catch (IOException exception) {
             return reportConfigFailure(source, exception);
@@ -509,7 +517,7 @@ public final class ChromaBridgeNeoForge {
                 LOGGER.log(System.Logger.Level.INFO, "itemdump:\n{0}", String.join("\n", lines));
             }
             for (String line : lines) {
-                source.sendSuccess(() -> Component.literal(line), false);
+                sendFeedback(source, Component.literal(line));
             }
             return 1;
         } catch (com.mojang.brigadier.exceptions.CommandSyntaxException exception) {
