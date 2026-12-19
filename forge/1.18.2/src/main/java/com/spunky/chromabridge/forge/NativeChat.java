@@ -286,7 +286,7 @@ final class NativeChat {
                     throw vme;
                 }
             }
-            if (equipped != null) {
+            if (equipped != null && (VaultHunters.isVaultItem(stack) || !DawnCraft.isActive())) {
                 String label = equipped.cosmetic() ? "Curios Cosmetic Slot: " : "Curios Slot: ";
                 lines.add(List.of(new TooltipText.Segment(label, HEADER_GRAY),
                     new TooltipText.Segment(equipped.slot(), 0xFFFFFF),
@@ -322,24 +322,53 @@ final class NativeChat {
             List.of(), TooltipText.plain(lines), TooltipText.ansi(lines));
     }
 
+    record TooltipCapture(List<List<TooltipText.Segment>> lines, boolean fallbackUsed) { }
+
     static List<List<TooltipText.Segment>> tooltip(ItemStack stack, Player player) {
+        return tooltipCapture(stack, player).lines();
+    }
+
+    static TooltipCapture tooltipCapture(ItemStack stack, Player player) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         try {
             for (Component line : stack.getTooltipLines(player, TooltipFlag.Default.NORMAL)) {
                 lines.addAll(segments(line));
                 if (lines.size() >= MAX_TOOLTIP_LINES) {
-                    return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
+                    return new TooltipCapture(new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES)), false);
                 }
             }
+            return new TooltipCapture(lines, false);
         } catch (Throwable failure) {
             if (failure instanceof VirtualMachineError vme) {
                 throw vme;
             }
             LOGGER.log(System.Logger.Level.DEBUG,
                 "Tooltip unavailable for " + stack.getItem() + "; falling back to appendHoverText and item data");
+            if (!VaultHunters.isVaultItem(stack)) {
+                lines.addAll(segments(styledHoverName(stack)));
+            }
             appendHoverTextFallback(stack, player, lines);
+            return new TooltipCapture(lines, true);
         }
-        return lines;
+    }
+
+    static Component styledHoverName(ItemStack stack) {
+        net.minecraft.network.chat.MutableComponent title =
+            new net.minecraft.network.chat.TextComponent("").append(stack.getHoverName());
+        try {
+            if (stack.hasCustomHoverName()) {
+                title = title.withStyle(net.minecraft.ChatFormatting.ITALIC);
+            }
+            Rarity rarity = stack.getRarity();
+            if (rarity != null) {
+                title = title.withStyle(rarity.getStyleModifier());
+            }
+        } catch (Throwable failure) {
+            if (failure instanceof VirtualMachineError vme) {
+                throw vme;
+            }
+        }
+        return title;
     }
 
     private static void appendHoverTextFallback(
@@ -418,21 +447,6 @@ final class NativeChat {
                     slotEntries.add(new ModifierEntry(descriptionId, name, modifier));
                 }
                 slotLines.addAll(renderSlotAttributes(slotEntries, player, vaultItem));
-            }
-            if (slot == EquipmentSlot.MAINHAND && !vaultItem) {
-                List<List<TooltipText.Segment>> efStats = DawnCraft.epicFightMainHandStats(stack, player);
-                if (!efStats.isEmpty()) {
-                    int insertAt = 0;
-                    while (insertAt < slotLines.size()) {
-                        String p = TooltipText.plain(List.of(slotLines.get(insertAt)));
-                        if (p.contains("Attack Damage") || p.contains("Attack Speed")) {
-                            insertAt++;
-                        } else {
-                            break;
-                        }
-                    }
-                    slotLines.addAll(insertAt, efStats);
-                }
             }
             if (!slotLines.isEmpty()) {
                 lines.add(List.of(new TooltipText.Segment(slotHeader(slot.getName()), HEADER_GRAY)));

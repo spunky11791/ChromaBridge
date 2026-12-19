@@ -25,6 +25,7 @@ final class ItemInspector {
         boolean vaultItem = VaultHunters.isVaultItem(stack);
 
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        boolean tooltipFallbackUsed = false;
         boolean cardItem = vaultItem && VaultHunters.isCardItem(stack);
         boolean etchingItem = vaultItem && VaultHunters.isEtchingItem(stack);
         List<Component> etchingLines = etchingItem ? VaultHunters.etchingTooltip(stack) : List.of();
@@ -49,7 +50,9 @@ final class ItemInspector {
                 lines.addAll(NativeChat.segments(line));
             }
         } else {
-            lines = NativeChat.tooltip(stack, player);
+            NativeChat.TooltipCapture capture = NativeChat.tooltipCapture(stack, player);
+            lines = new ArrayList<>(capture.lines());
+            tooltipFallbackUsed = capture.fallbackUsed();
         }
         boolean hasVisibleTooltipDetails = lines.stream()
             .anyMatch(line -> !TooltipText.plain(List.of(line)).isBlank());
@@ -57,6 +60,7 @@ final class ItemInspector {
             lines = NativeChat.segments(name);
         }
 
+        boolean dawnCraftActive = !vaultItem && DawnCraft.isActive();
         ArrayList<List<TooltipText.Segment>> extra = new ArrayList<>();
         if (vaultItem && !cardItem) {
             for (Component line : VaultHunters.pouchTooltip(stack)) {
@@ -77,17 +81,20 @@ final class ItemInspector {
                 extra.addAll(NativeChat.segments(line));
             }
         }
-        lines = TooltipMerge.merge(lines, extra);
+        if (!dawnCraftActive) {
+            lines = TooltipMerge.merge(lines, extra);
+        }
         if (vaultItem) {
             lines = styleCompanionLines(lines);
-        } else {
+        } else if (dawnCraftActive) {
             try {
-                lines = TooltipMerge.merge(lines, DawnCraft.tooltipLines(stack, player));
+                lines = DawnCraft.applyClientTooltipPipeline(stack, player, lines, tooltipFallbackUsed);
             } catch (Throwable failure) {
                 if (failure instanceof VirtualMachineError vme) {
                     throw vme;
                 }
             }
+        } else {
             try {
                 lines = TooltipMerge.merge(lines, NativeChat.deepItemData(stack, player));
             } catch (Throwable failure) {
@@ -125,10 +132,12 @@ final class ItemInspector {
         ItemRarity.Result resolvedRarity = ItemRarity.resolve(modRarityName,
             modRarityRgb, nameColor(name, lines),
             vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, vaultItem);
-        ItemRarity.Result rarity = customNameRgb == null ? resolvedRarity
-            : new ItemRarity.Result(resolvedRarity.name(), customNameRgb);
+        ItemRarity.Result rarity = (!vaultItem && modRarityRgb != null)
+            ? resolvedRarity
+            : (customNameRgb == null ? resolvedRarity
+                : new ItemRarity.Result(resolvedRarity.name(), customNameRgb));
         int rarityRgb = modRarityRgb != null ? modRarityRgb : resolvedRarity.rgb();
-        if (!cardItem) {
+        if (!cardItem && !dawnCraftActive) {
             if (VaultHunters.isVaultCharm(stack)
                 && lines.stream().noneMatch(line -> TooltipText.plain(List.of(line)).strip()
                     .toLowerCase(Locale.ROOT).startsWith("crafting potential"))) {
@@ -137,59 +146,51 @@ final class ItemInspector {
                 lines = withRarityAfterCraftingPotential(lines, rarity.name(), rarityRgb);
             }
         }
-        List<List<TooltipText.Segment>> enchantments = List.of();
-        try {
-            enchantments = NativeChat.enchantments(stack);
-        } catch (Throwable failure) {
-            if (failure instanceof VirtualMachineError vme) {
-                throw vme;
-            }
-        }
-        if (!enchantments.isEmpty()) {
-            if (vaultItem) {
-                List<String> enchantmentText = enchantments.stream()
-                    .map(line -> TooltipText.plain(List.of(line))).toList();
-                lines = new ArrayList<>(lines);
-                lines.removeIf(line -> enchantmentText.contains(TooltipText.plain(List.of(line))));
-                lines = TooltipMerge.merge(lines, enchantments);
-            } else {
-                lines = TooltipMerge.merge(lines, enchantments);
-            }
-        }
-        if (!cardItem && !etchingItem) {
-            List<List<TooltipText.Segment>> attributes = List.of();
+        if (!dawnCraftActive) {
+            List<List<TooltipText.Segment>> enchantments = List.of();
             try {
-                attributes = NativeChat.attributeLines(stack, player);
+                enchantments = NativeChat.enchantments(stack);
             } catch (Throwable failure) {
                 if (failure instanceof VirtualMachineError vme) {
                     throw vme;
                 }
             }
-            if (!attributes.isEmpty()) {
-                lines = TooltipMerge.merge(lines, attributes);
+            if (!enchantments.isEmpty()) {
+                if (vaultItem) {
+                    List<String> enchantmentText = enchantments.stream()
+                        .map(line -> TooltipText.plain(List.of(line))).toList();
+                    lines = new ArrayList<>(lines);
+                    lines.removeIf(line -> enchantmentText.contains(TooltipText.plain(List.of(line))));
+                    lines = TooltipMerge.merge(lines, enchantments);
+                } else {
+                    lines = TooltipMerge.merge(lines, enchantments);
+                }
             }
-            if (!vaultItem) {
+            if (!cardItem && !etchingItem) {
+                List<List<TooltipText.Segment>> attributes = List.of();
                 try {
-                    List<List<TooltipText.Segment>> postLines = DawnCraft.postAttributeLines(stack);
-                    if (!postLines.isEmpty()) {
-                        lines = TooltipMerge.merge(lines, postLines);
-                    }
+                    attributes = NativeChat.attributeLines(stack, player);
                 } catch (Throwable failure) {
                     if (failure instanceof VirtualMachineError vme) {
                         throw vme;
                     }
                 }
-                try {
-                    List<List<TooltipText.Segment>> unbreakable = NativeChat.unbreakableLines(stack);
-                    if (!unbreakable.isEmpty()) {
-                        lines = TooltipMerge.merge(lines, unbreakable);
-                    }
-                } catch (Throwable failure) {
-                    if (failure instanceof VirtualMachineError vme) {
-                        throw vme;
-                    }
+                if (!attributes.isEmpty()) {
+                    lines = TooltipMerge.merge(lines, attributes);
                 }
-                lines = stripClientShiftPrompts(lines);
+                if (!vaultItem) {
+                    try {
+                        List<List<TooltipText.Segment>> unbreakable = NativeChat.unbreakableLines(stack);
+                        if (!unbreakable.isEmpty()) {
+                            lines = TooltipMerge.merge(lines, unbreakable);
+                        }
+                    } catch (Throwable failure) {
+                        if (failure instanceof VirtualMachineError vme) {
+                            throw vme;
+                        }
+                    }
+                    lines = stripClientShiftPrompts(lines);
+                }
             }
         }
         return new Inspection(name, lines, rarity.name(), rarity.rgb());

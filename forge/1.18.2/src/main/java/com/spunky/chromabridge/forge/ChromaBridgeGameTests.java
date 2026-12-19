@@ -697,7 +697,8 @@ public final class ChromaBridgeGameTests {
     public static void dawnCraftFallbacksAreServerSafeAndIsolated(GameTestHelper helper) {
         ItemStack sword = new ItemStack(Items.NETHERITE_SWORD);
         sword.getOrCreateTag().putInt("CustomModelData", 42);
-        if (DawnCraft.apotheosisColorFallback("common") != 0x808080
+        if (DawnCraft.isActive()
+            || DawnCraft.apotheosisColorFallback("common") != 0x808080
             || DawnCraft.apotheosisColorFallback("uncommon") != 0x33FF33
             || DawnCraft.apotheosisColorFallback("rare") != 0x5555FF
             || DawnCraft.apotheosisColorFallback("epic") != 0xBB00BB
@@ -706,8 +707,36 @@ public final class ChromaBridgeGameTests {
             || !DawnCraft.suppressesNbtKey("affix_data")
             || !DawnCraft.suppressesNbtKey("ISB_spellbook")
             || !DawnCraft.suppressesNbtKey("CustomModelData")
+            || !DawnCraft.suppressesNbtKey("DSLevel")
+            || !DawnCraft.suppressesNbtKey("ObscurePerks")
             || DawnCraft.suppressesNbtKey("Damage")) {
             helper.fail("DawnCraft helper formatting or NBT suppression mismatch");
+            return;
+        }
+        if (!DawnCraft.stripPrivateUseGlyphs(" 8.4 Attack Damage").equals(" 8.4 Attack Damage")
+            || !DawnCraft.stripPrivateUseGlyphs("\u18D2 \u00a76Class Bonus").equals("\u00a76Class Bonus")
+            || !DawnCraft.stripPrivateUseGlyphs("\u00a78\uE005 \u00a77Suppression").equals("\u00a78\u00a77Suppression")
+            || !DawnCraft.isClientShiftPrompt("Hold SHIFT for individual costs...")
+            || !DawnCraft.isClientShiftPrompt("Press shift for more information")
+            || !DawnCraft.isClientShiftPrompt("Hold [Shift] to expand")
+            || DawnCraft.isClientShiftPrompt("Enchantment Points: 0.0/21.5")) {
+            helper.fail("DawnCraft PUA glyph or Shift prompt cleanup mismatch");
+            return;
+        }
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> rawCleaned = DawnCraft.cleanupLines(List.of(
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("Netherite Tachi", 0xFFFFFF)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER", 0xFFFFFF)),
+            List.of(),
+            List.of(),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("When in Main Hand:", 0xAAAAAA)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment(" 9.45 Attack Damage", 0x00AA00)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER_2", 0xFFFFFF)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("Hold SHIFT for individual costs...", 0xAAAAAA)),
+            List.of()));
+        String cleanedPlain = com.spunky.chromabridge.TooltipText.plain(rawCleaned);
+        if (!cleanedPlain.equals("Netherite Tachi\n\nWhen in Main Hand:\n 9.45 Attack Damage")) {
+            helper.fail("DawnCraft cleanupLines did not strip markers/prompts or preserve single blank separator: "
+                + cleanedPlain);
             return;
         }
         List<List<com.spunky.chromabridge.TooltipText.Segment>> dcLines = DawnCraft.tooltipLines(sword, null);
