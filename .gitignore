@@ -1,9 +1,11 @@
 **/.gradle/
 **/build/
 **/bin/
+**/out/
 **/run/
 **/logs/
 **/config/
+chromabridge.toml
 chromabridge-itemdump-*.txt
 *.class
 *.jar
@@ -11,4 +13,7 @@ chromabridge-itemdump-*.txt
 *.log
 .env
 .env.*
+.idea/
+*.iml
+.vscode/
 .DS_Store

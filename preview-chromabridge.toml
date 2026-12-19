@@ -55,6 +55,9 @@ show_advancements = false
 # When true, forwards /say ([Server]) announcements to Discord without changing Minecraft chat.
 show_server_messages = false
 
+# Optional list of chat header prefixes or tags (such as "[Admin]" or "[Squad]") that will never be forwarded to Discord; Minecraft chat is unchanged.
+ignored_chat_prefixes = []
+
 # ========================
 # Server & Status
 # ========================

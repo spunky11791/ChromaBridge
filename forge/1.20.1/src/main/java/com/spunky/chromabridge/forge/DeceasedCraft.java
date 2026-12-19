@@ -564,7 +564,7 @@ final class DeceasedCraft {
         Class<?> attUtils = Class.forName("com.tacz.guns.util.AttachmentDataUtils", false, cl);
         Class<?> gunDataClass = Class.forName("com.tacz.guns.resource.pojo.data.gun.GunData", false, cl);
 
-        // 1. DESCRIPTION (0xAAAAAA)
+        // Gun description (0xAAAAAA)
         if (taczPartVisible(hideFlags, partEnum, "DESCRIPTION")) {
             String tooltipKey = (String) pojo.getClass().getMethod("getTooltip").invoke(pojo);
             if (tooltipKey != null && !tooltipKey.isBlank()) {
@@ -579,7 +579,7 @@ final class DeceasedCraft {
             }
         }
 
-        // 2. AMMO_INFO: Ammo Name (GOLD / embedded § color) + Ammo Count (0x777777)
+        // Ammo type (GOLD / embedded § color) and current/max count (0x777777)
         if (taczPartVisible(hideFlags, partEnum, "AMMO_INFO")) {
             ResourceLocation ammoId = (ResourceLocation) gunData.getClass().getMethod("getAmmoId").invoke(gunData);
             if (ammoId != null) {
@@ -613,7 +613,7 @@ final class DeceasedCraft {
             }
         }
 
-        // 3. BASE_INFO: Level, Type, Damage (+ Explosion / tacz-tweaks modifier)
+        // Base gun stats: Level, Type, Damage (+ Explosion / tacz-tweaks modifier)
         if (taczPartVisible(hideFlags, partEnum, "BASE_INFO")) {
             int level = ((Number) iGun.getMethod("getLevel", ItemStack.class).invoke(item, stack)).intValue();
             int maxLevel = ((Number) iGun.getMethod("getMaxLevel").invoke(item)).intValue();
@@ -660,7 +660,7 @@ final class DeceasedCraft {
                 new TooltipText.Segment(dmgText, AQUA)));
         }
 
-        // 4. EXTRA_DAMAGE_INFO: Armor Piercing, Headshot Multiplier, Movement Speed (Weight)
+        // Extra damage stats: Armor Piercing, Headshot Multiplier, Movement Speed (Weight)
         if (taczPartVisible(hideFlags, partEnum, "EXTRA_DAMAGE_INFO")) {
             Object extraDamage = bulletData.getClass().getMethod("getExtraDamage").invoke(bulletData);
             double ap = 0.0;
@@ -686,7 +686,7 @@ final class DeceasedCraft {
             out.add(List.of(new TooltipText.Segment(moveLine, RED)));
         }
 
-        // 5. gundb: Jam Chance (when gundb is loaded & enabled for this gun)
+        // gundb: Jam Chance (when gundb is loaded & enabled for this gun)
         if (loaded("gundb")) {
             List<TooltipText.Segment> jamRow = buildGundbJamRow(stack, cl);
             if (!jamRow.isEmpty()) {
@@ -694,7 +694,7 @@ final class DeceasedCraft {
             }
         }
 
-        // 6. tacz_eo: Gun enchantments right below Movement speed / Jam Chance and above Fire Mode / Attachments
+        // tacz_eo: Gun enchantments right below Movement speed / Jam Chance and above Fire Mode / Attachments
         List<List<TooltipText.Segment>> gunEnchs = buildEnchantmentLines(stack);
         if (!gunEnchs.isEmpty()) {
             out.add(BLANK_LINE);
@@ -741,7 +741,7 @@ final class DeceasedCraft {
             out.addAll(installedAttachments);
         }
 
-        // 8. PACK_INFO
+        // Gun pack footer
         if (taczPartVisible(hideFlags, partEnum, "PACK_INFO")) {
             String packName = resolveTaczPackName(gunId.getNamespace());
             if (packName != null && !packName.isBlank()) {
@@ -2206,7 +2206,7 @@ final class DeceasedCraft {
         ItemStack stack, List<List<TooltipText.Segment>> lines, boolean fallbackUsed, boolean isTaczGun
     ) {
         int hideFlags = getHideFlags(stack);
-        // Enchantments (for TaCZ guns, stage0TaczTooltips already replaced flat vanilla rows with tacz_eo section)
+        // Enchantments (for TaCZ guns, TaCZ tooltip construction already placed tacz_eo enchantments)
         if (!isTaczGun && (hideFlags & ItemStack.TooltipPart.ENCHANTMENTS.getMask()) == 0) {
             Map<Enchantment, Integer> enchs = EnchantmentHelper.getEnchantments(stack);
             if (!enchs.isEmpty()) {

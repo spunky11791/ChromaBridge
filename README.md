@@ -80,7 +80,7 @@ If you only want in-game hoverable item links without Discord integration, leave
 ### Server Staff
 - `/chromabridge on` / `/chromabridge off` — Toggles the Discord bridge without affecting normal in-game chat or item links.
 - `/chromabridge itemsharing on` / `/chromabridge itemsharing off` — Toggles Discord item cards while keeping chat relay active.
-- `/chromabridge namebrackets on` / `/chromabridge namebrackets off` — Switches relayed Discord names between `[Player]` and `Player:`.
+- `/chromabridge namebrackets on` / `/chromabridge namebrackets off` — Switches relayed Discord names between `<Player>` and `Player:`.
 - `/chromabridge servermessages on` / `/chromabridge servermessages off` — Toggles forwarding `/say` server announcements to Discord.
 - `/chromabridge itemdump` / `/chromabridge itemdump raw` — Dumps the held item's tooltip or full raw NBT/component payload to `logs/` for debugging without posting to Discord.
 - `/chromabridge reload` — Reloads `chromabridge.toml`, reconnects if credentials changed, and refreshes the pinned player list.
@@ -101,7 +101,7 @@ ChromaBridge has been live-tested on Vanilla Minecraft (`1.18.2`, `1.20.1`, `1.2
 
 Alongside universal server-safe fallback formatting for standard `DataComponents`, NBT, and hover text, ChromaBridge includes dedicated tooltip, attribute, rarity, socket/gem, energy, and Shift-expanded stat extractors for:
 
-- **RPG, Gear & Combat:** Vault Hunters (`the_vault`), Apotheosis / Apothic Attributes, Zenith & Zenith Attributes, Epic Fight, Tierify / Tiered, Silent Gear, Simply Swords, Spell Engine & RPG Series (Wizards, Paladins & Priests, Archers, Jewelry), Better Combat, Reach Entity Attributes, Artifacts, Curios, Trinkets, Nameless Trinkets, Armor Set Bonuses (`spacecatasb`), Obscure API, Enchant Limiter, Majrusz's Library, and Clean Tooltips.
+- **RPG, Gear & Combat:** Vault Hunters (`the_vault`), Apotheosis / Apothic Attributes, Zenith & Zenith Attributes, Epic Fight, Tierify / Tiered, Silent Gear, Simply Swords, Spell Engine & RPG Series (Wizards, Paladins & Priests, Archers, Jewelry), Better Combat, Shield Expansion, Reach Entity Attributes, Artifacts, Curios, Trinkets, Nameless Trinkets, Armor Set Bonuses (`spacecatasb`), Obscure API, Enchant Limiter, Majrusz's Library, Clean Tooltips, and Durability Tooltip.
 - **Firearms & Survival:** Timeless and Classics Zero (TaCZ + gun packs, `gundb`, `tacz_eo`, `tacztweaks`), LesRaisins Tactical (`lrtactical`), Legendary Survival Overhaul, Protection Pixel, Spore, The Hordes, Item Scrapper, and Hazardous.
 - **Magic, Dimensions & Bosses:** L_Ender's Cataclysm, The Aether, Blue Skies, Mowzie's Mobs, The Twilight Forest, Alex's Caves, Ars Nouveau, Iron's Spells 'n Spellbooks, Botania, Hexerei, BetterEnd, BetterNether, and Prominent.
 - **Tech, Storage & Utilities:** Applied Energistics 2 (AE2), Mekanism, Create, Refined Storage, Powah, Modular Routers, Sophisticated Backpacks & Storage, Advanced Netherite, and Waystones.

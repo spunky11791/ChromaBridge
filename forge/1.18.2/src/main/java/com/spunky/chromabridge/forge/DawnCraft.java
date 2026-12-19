@@ -154,7 +154,7 @@ final class DawnCraft {
             lines.addAll(NativeChat.segments(NativeChat.styledHoverName(stack)));
         }
 
-        // Stage 0: Missing appendHoverText / Shift-expanded lore (inserted before attributes/markers)
+        // Mod-specific item lore and Shift-expanded details (inserted before attributes/markers)
         runIsolated("irons_spellbooks", () -> stage0IronsSpellBookAndScroll(stack, player, lines));
         runIsolated("epicfight", () -> stage0EpicFightAddonLore(stack, lines));
         runIsolated("bloodandmadness", () -> insertBeforeAttributes(lines, bloodAndMadnessTooltip(stack)));
@@ -167,7 +167,7 @@ final class DawnCraft {
             runIsolatedAny(() -> stage0FallbackEnchantmentsAndUnbreakable(stack, lines));
         }
 
-        // Stage 1: In-place Apotheosis attributes (+ Shift breakdown sub-rows), affixes, sockets/gems, and mlib slot extras
+        // Apotheosis attributes (+ Shift breakdown sub-rows), affixes, sockets/gems, and mlib slot extras
         if (loaded("apotheosis")) {
             runIsolated("apotheosis", () -> stage1ApotheosisInPlace(stack, player, lines, fallbackUsed));
         } else if (fallbackUsed) {
@@ -175,28 +175,28 @@ final class DawnCraft {
         }
         runIsolated("mlib", () -> ensureMlibAttributeExtras(stack, lines));
 
-        // Stage 2: In-place Blue Skies (When Thrown: directly above When in Main Hand:, plus Falsite uses)
+        // Blue Skies (When Thrown: directly above When in Main Hand:, plus Falsite uses)
         runIsolated("blue_skies", () -> stage2BlueSkiesInPlace(stack, lines));
 
-        // Stage 3: In-place Epic Fight (TwoHanded at index 1, playerPatch Attack Damage & white %.2f Speed,
-        //          white Impact -> Hit X Enemies -> Armor Negation right after Attack Speed; no Innate Skill)
+        // Epic Fight (TwoHanded at index 1, playerPatch Attack Damage & white %.2f Speed,
+        // white Impact -> Hit X Enemies -> Armor Negation right after Attack Speed; no Innate Skill)
         runIsolated("epicfight", () -> stage3EpicFightInPlace(stack, player, lines));
 
-        // Stage 4: In-place Obscure API Shift + Curios + DawnCraft Masks
+        // Obscure API Shift details, Curios slots/modifiers, and DawnCraft masks
         runIsolated("obscure_api", () -> stage4ObscureApiShift(stack, player, lines));
         runIsolated("curios", () -> stage4CuriosInPlace(stack, player, lines));
         runIsolated("dawncraft", () -> appendDeduped(lines, dawnCraftMaskTooltip(stack)));
 
-        // Stage 5: EnchantLimiter (Enchantment Points + EnchantedBookItem Shift cost breakdown rows)
+        // EnchantLimiter (Enchantment Points + EnchantedBookItem Shift cost breakdown)
         runIsolated("enchantlimiter", () -> stage5EnchantLimiter(stack, lines));
 
-        // Stage 5b: Majrusz Library Item Sets & Set Bonuses (after Enchantment Points, preserving blank separators)
+        // Majrusz Library item sets & set bonuses (after Enchantment Points, preserving blank separators)
         runIsolated("mlib", () -> stage5bMajruszItemSets(stack, player, lines));
 
-        // Stage 6: Iron's Spellbooks Imbued Spell at the very end (after Enchantment Points)
+        // Iron's Spellbooks imbued spell (appended after Enchantment Points)
         runIsolated("irons_spellbooks", () -> stage6IronsImbuedSpell(stack, player, lines));
 
-        // Stage 7: Final cleanup (defensive marker strip, Shift prompt strip, PUA glyph strip, collapse duplicate blanks)
+        // Final cleanup (strip markers, Shift prompts, private-use glyphs, and duplicate blanks)
         return cleanupLines(lines);
     }
 
@@ -336,8 +336,8 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 0: Iron's Spellbooks (SpellBook/Scroll), Epic Fight 14 addon lore,
-    //          Shift-expanded mod lore, and fallback enchantments/Unbreakable
+    // Iron's Spellbooks (SpellBook/Scroll), Epic Fight addon lore,
+    // Shift-expanded mod lore, and fallback enchantments/Unbreakable
     // -------------------------------------------------------------------------
 
     private static void stage0IronsSpellBookAndScroll(
@@ -691,8 +691,8 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 1: In-place Apotheosis attributes (+ Shift ┇ breakdowns), affixes,
-    //          sockets/gems, and mlib slot extras
+    // Apotheosis attributes (+ Shift ┇ breakdowns), affixes, sockets/gems,
+    // and Majrusz slot extras
     // -------------------------------------------------------------------------
 
     private static void stage1ApotheosisInPlace(
@@ -1251,7 +1251,7 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 2: In-place Blue Skies (When Thrown: above When in Main Hand:)
+    // Blue Skies (When Thrown: above When in Main Hand:)
     // -------------------------------------------------------------------------
 
     private static void stage2BlueSkiesInPlace(ItemStack stack, List<List<TooltipText.Segment>> lines) {
@@ -1298,8 +1298,8 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 3: In-place Epic Fight (TwoHanded at index 1, playerPatch AD/AS,
-    //          white Impact -> Hit X Enemies -> Armor Negation after Speed)
+    // Epic Fight (TwoHanded at index 1, playerPatch Attack Damage/Speed,
+    // white Impact -> Hit X Enemies -> Armor Negation after Speed)
     // -------------------------------------------------------------------------
 
     private static void stage3EpicFightInPlace(
@@ -1467,7 +1467,7 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 4: Obscure API Shift + Curios + Masks + Majrusz Item Sets
+    // Obscure API Shift details, Curios, Masks, and Majrusz Item Sets
     // -------------------------------------------------------------------------
 
     private static void stage4ObscureApiShift(
@@ -1733,7 +1733,7 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 5: EnchantLimiter (Points + EnchantedBookItem Shift cost breakdown)
+    // EnchantLimiter (Points + EnchantedBookItem Shift cost breakdown)
     // -------------------------------------------------------------------------
 
     private static void stage5EnchantLimiter(ItemStack stack, List<List<TooltipText.Segment>> lines) {
@@ -1806,7 +1806,7 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 6: Iron's Spellbooks Imbued Spell (at very end after Enchantment Points)
+    // Iron's Spellbooks Imbued Spell (appended after Enchantment Points)
     // -------------------------------------------------------------------------
 
     private static void stage6IronsImbuedSpell(
@@ -2207,7 +2207,7 @@ final class DawnCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 7: Cleanup helpers (defensive marker strip, Shift prompt strip, PUA)
+    // Cleanup helpers (marker strip, Shift prompt strip, private-use glyphs)
     // -------------------------------------------------------------------------
 
     static List<List<TooltipText.Segment>> cleanupLines(List<List<TooltipText.Segment>> lines) {
