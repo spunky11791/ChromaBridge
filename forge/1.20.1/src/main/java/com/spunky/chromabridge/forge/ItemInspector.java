@@ -20,6 +20,9 @@ final class ItemInspector {
     }
 
     static Inspection inspect(ItemStack stack, Player player) {
+        if (DeceasedCraft.isActive()) {
+            return inspectDeceasedCraft(stack, player);
+        }
         Component name = name(stack);
         Rarity vanilla = vanillaRarity(stack);
         Component displayName = styledName(name, vanilla);
@@ -46,6 +49,34 @@ final class ItemInspector {
         int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
         ItemRarity.Result rarity = ItemRarity.resolve(null, null, nameColor(displayName, lines),
             vanilla == null ? "COMMON" : vanilla.name(), vanillaRgb, false);
+        return new Inspection(displayName, lines, rarity.name(), rarity.rgb());
+    }
+
+    private static Inspection inspectDeceasedCraft(ItemStack stack, Player player) {
+        Component resolved = DeceasedCraft.resolveHoverName(stack);
+        Component name = resolved != null ? resolved : name(stack);
+        Rarity vanilla = vanillaRarity(stack);
+        Component displayName = styledName(name, vanilla);
+        NativeChat.TooltipCapture capture = NativeChat.tooltipCapture(stack, player);
+        List<List<TooltipText.Segment>> lines = DeceasedCraft.applyClientTooltipPipeline(
+            stack, player, displayName, capture.lines(), capture.fallbackUsed());
+        if (!DeceasedCraft.isPackCustomItem(stack)) {
+            List<List<TooltipText.Segment>> deep = NativeChat.deepItemData(stack);
+            if (!deep.isEmpty()) {
+                lines = DeceasedCraft.appendUniqueDeepData(lines, deep);
+            }
+        }
+        lines = PerceptualAnsiColors.mapSegments(lines);
+
+        int vanillaRgb = vanilla == null || vanilla.color.getColor() == null ? 0xFFFFFF : vanilla.color.getColor() & 0xFFFFFF;
+        DeceasedCraft.RarityResult modRarity = DeceasedCraft.resolveRarity(stack, displayName);
+        ItemRarity.Result rarity = ItemRarity.resolve(
+            modRarity == null ? null : modRarity.name(),
+            modRarity == null ? null : modRarity.rgb(),
+            nameColor(displayName, lines),
+            vanilla == null ? "COMMON" : vanilla.name(),
+            vanillaRgb,
+            false);
         return new Inspection(displayName, lines, rarity.name(), rarity.rgb());
     }
 

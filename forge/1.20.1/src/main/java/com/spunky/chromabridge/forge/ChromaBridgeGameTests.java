@@ -257,4 +257,56 @@ public final class ChromaBridgeGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void deceasedCraftFallbacksAreServerSafeAndIsolated(GameTestHelper helper) {
+        if (DeceasedCraft.isActive()) {
+            helper.fail("DeceasedCraft must remain inactive when its mods are not loaded");
+            return;
+        }
+        if (!DeceasedCraft.suppressesNbtKey("GunId") || !DeceasedCraft.suppressesNbtKey("GunFireMode")
+            || !DeceasedCraft.suppressesNbtKey("AttachmentSCOPE") || !DeceasedCraft.suppressesNbtKey("AttachmentId")
+            || !DeceasedCraft.suppressesNbtKey("AmmoId") || !DeceasedCraft.suppressesNbtKey("MeleeWeaponId")
+            || !DeceasedCraft.suppressesNbtKey("platearmor") || DeceasedCraft.suppressesNbtKey("Damage")) {
+            helper.fail("DeceasedCraft NBT key suppression rules are wrong");
+            return;
+        }
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> messy = List.of(
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("AKM", 0xFFFFFF)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER", 0xFFFFFF)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("<<< Press [Z] in-game for Attachments >>>", 0xAAAAAA)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("Hold SHIFT+CTRL for more details", 0xAAAAAA)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("\uE001 Damage: 12", 0x55FFFF)),
+            List.of(),
+            List.of(),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER_2", 0xFFFFFF)),
+            List.of()
+        );
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> cleaned = DeceasedCraft.cleanupLines(messy);
+        String cleanedText = com.spunky.chromabridge.TooltipText.plain(cleaned);
+        if (cleaned.size() != 2 || !cleanedText.equals("AKM\nDamage: 12")) {
+            helper.fail("DeceasedCraft cleanupLines did not strip markers/prompts/PUA/blanks cleanly: " + cleanedText);
+            return;
+        }
+        String strippedJson = DeceasedCraft.stripJsonComments(
+            "{\n // line comment\n \"url\": \"https://example.com/a//b\", /* block\ncomment */ \"k\": \"v\"\n}");
+        if (!strippedJson.contains("\"https://example.com/a//b\"") || strippedJson.contains("line comment")
+            || strippedJson.contains("block")) {
+            helper.fail("DeceasedCraft stripJsonComments corrupted JSON or left comments: " + strippedJson);
+            return;
+        }
+        Component legacy = DeceasedCraft.styledComponentFromLegacy("\u00a7e7.62x39mm Bullet");
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> legacySegs = NativeChat.segments(legacy);
+        if (!legacy.getString().equals("7.62x39mm Bullet") || legacySegs.isEmpty() || legacySegs.get(0).isEmpty()
+            || legacySegs.get(0).get(0).rgb() != 0xFFFF55) {
+            helper.fail("DeceasedCraft styledComponentFromLegacy failed: " + legacy.getString() + " / " + legacySegs);
+            return;
+        }
+        ItemInspector.Inspection sword = ItemInspector.inspect(new ItemStack(Items.DIAMOND_SWORD), null);
+        if (!sword.name().getString().equals("Diamond Sword") || !plain(sword).contains("Attack Damage")) {
+            helper.fail("Vanilla ItemInspector path regressed: " + plain(sword));
+            return;
+        }
+        helper.succeed();
+    }
 }

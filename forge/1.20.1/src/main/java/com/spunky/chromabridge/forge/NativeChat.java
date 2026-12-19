@@ -23,6 +23,7 @@ import net.minecraft.world.item.enchantment.EnchantmentHelper;
 /** Compiled (remapped) Minecraft access for chat item links; no reflection. */
 final class NativeChat {
     record EquippedStack(ItemStack stack, String location) { }
+    record TooltipCapture(List<List<TooltipText.Segment>> lines, boolean fallbackUsed) { }
 
     private static final int MAX_NODES = 4096;
     private static final int MAX_TOOLTIP_LINES = com.spunky.chromabridge.TooltipMerge.MAX_LINES;
@@ -159,11 +160,24 @@ final class NativeChat {
 
     private static List<ItemLinkResolver.Candidate> candidates(Player player) {
         List<ItemLinkResolver.Candidate> candidates = new ArrayList<>();
+        boolean dcActive = DeceasedCraft.isActive();
         for (EquippedStack equipped : candidateStacks(player)) {
             ItemStack stack = equipped.stack();
             List<String> tooltipLines = TooltipText.plain(tooltip(stack, player)).lines().toList();
+            List<String> labels = new ArrayList<>(3);
+            labels.add(stack.getHoverName().getString());
+            labels.add(stack.getDisplayName().getString());
+            if (dcActive) {
+                Component resolved = DeceasedCraft.resolveHoverName(stack);
+                if (resolved != null) {
+                    String resolvedName = resolved.getString().strip();
+                    if (!resolvedName.isEmpty()) {
+                        labels.add(resolvedName);
+                    }
+                }
+            }
             candidates.add(new ItemLinkResolver.Candidate(
-                List.of(stack.getHoverName().getString(), stack.getDisplayName().getString()), tooltipLines,
+                labels, tooltipLines,
                 () -> card(stack, player, equipped.location())));
         }
         return candidates;
@@ -228,7 +242,7 @@ final class NativeChat {
             warn("id", stack, exception);
         }
         List<List<TooltipText.Segment>> lines = new ArrayList<>(inspection.lines());
-        if (location != null) {
+        if (location != null && !DeceasedCraft.isActive()) {
             lines.add(List.of(new TooltipText.Segment(location, 0xAAAAAA)));
         }
         return new ItemCard(inspection.name().getString().strip(), id, stack.getCount(), inspection.rarityName(),
@@ -250,27 +264,40 @@ final class NativeChat {
     }
 
     static List<List<TooltipText.Segment>> tooltip(ItemStack stack, Player player) {
+        return tooltipCapture(stack, player).lines();
+    }
+
+    static TooltipCapture tooltipCapture(ItemStack stack, Player player) {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
+        boolean fallbackUsed = false;
         try {
             for (Component line : stack.getTooltipLines(player, TooltipFlag.Default.NORMAL)) {
                 try {
                     lines.addAll(segments(line));
-                } catch (RuntimeException | LinkageError exception) {
+                } catch (Throwable exception) {
+                    if (exception instanceof VirtualMachineError vme) {
+                        throw vme;
+                    }
                     warn("tooltip line", stack, exception);
                 }
                 if (lines.size() >= MAX_TOOLTIP_LINES) {
-                    return new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES));
+                    return new TooltipCapture(new ArrayList<>(lines.subList(0, MAX_TOOLTIP_LINES)), false);
                 }
             }
-        } catch (RuntimeException | LinkageError exception) {
+        } catch (Throwable exception) {
+            if (exception instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             // Some mods hook ItemTooltipEvent with client-only classes; fall back to Item.appendHoverText directly.
             warn("tooltip", stack, exception);
+            fallbackUsed = true;
             appendHoverTextFallback(stack, player, lines);
         }
         if (lines.size() <= 1) {
+            fallbackUsed = true;
             appendHoverTextFallback(stack, player, lines);
         }
-        return lines;
+        return new TooltipCapture(lines, fallbackUsed);
     }
 
     private static void appendHoverTextFallback(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
@@ -283,7 +310,10 @@ final class NativeChat {
                     return;
                 }
             }
-        } catch (RuntimeException | LinkageError inner) {
+        } catch (Throwable inner) {
+            if (inner instanceof VirtualMachineError vme) {
+                throw vme;
+            }
             warn("appendHoverText", stack, inner);
         }
     }
@@ -554,8 +584,12 @@ final class NativeChat {
         }
         if (tag instanceof net.minecraft.nbt.CompoundTag compound) {
             java.util.Map<String, Object> values = new java.util.LinkedHashMap<>();
+            boolean dcActive = DeceasedCraft.isActive();
             for (String key : compound.getAllKeys().stream().limit(128).toList()) {
                 if (key.replaceAll("[^A-Za-z0-9]", "").equalsIgnoreCase("custommodeldata")) {
+                    continue;
+                }
+                if (dcActive && DeceasedCraft.suppressesNbtKey(key)) {
                     continue;
                 }
                 values.put(key, dataValue(compound.get(key), depth + 1, budget));
