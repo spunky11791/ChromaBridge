@@ -276,6 +276,8 @@ public final class ChromaBridgeGameTests {
             List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER", 0xFFFFFF)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("<<< Press [Z] in-game for Attachments >>>", 0xAAAAAA)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("Hold SHIFT+CTRL for more details", 0xAAAAAA)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("- Deposit Ammo: Pick up the box", 0xAAAAAA)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("- Remove Ammo: Pick up the box", 0xAAAAAA)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("\uE001 Damage: 12", 0x55FFFF)),
             List.of(),
             List.of(),
@@ -286,6 +288,24 @@ public final class ChromaBridgeGameTests {
         String cleanedText = com.spunky.chromabridge.TooltipText.plain(cleaned);
         if (cleaned.size() != 2 || !cleanedText.equals("AKM\nDamage: 12")) {
             helper.fail("DeceasedCraft cleanupLines did not strip markers/prompts/PUA/blanks cleanly: " + cleanedText);
+            return;
+        }
+        if (!DeceasedCraft.cleanArmorSetTitle("Spec Ops Title").equals("Spec Ops")
+            || !DeceasedCraft.cleanArmorSetTitle("armors.spec_ops.title").equals("Spec Ops")) {
+            helper.fail("DeceasedCraft cleanArmorSetTitle failed: " + DeceasedCraft.cleanArmorSetTitle("Spec Ops Title"));
+            return;
+        }
+        List<com.spunky.chromabridge.TooltipText.Segment> durDamaged = DeceasedCraft.formatDurabilityLine(413, 424);
+        List<com.spunky.chromabridge.TooltipText.Segment> durFull = DeceasedCraft.formatDurabilityLine(384, 384);
+        List<com.spunky.chromabridge.TooltipText.Segment> durMid = DeceasedCraft.formatDurabilityLine(25, 100);
+        List<com.spunky.chromabridge.TooltipText.Segment> durLow = DeceasedCraft.formatDurabilityLine(10, 100);
+        if (!com.spunky.chromabridge.TooltipText.plain(List.of(durDamaged)).equals("Durability: 413 / 424")
+            || durDamaged.get(1).rgb() != 0x55FF55
+            || !com.spunky.chromabridge.TooltipText.plain(List.of(durFull)).equals("Durability: 384")
+            || durFull.get(1).rgb() != 0x55FF55
+            || durMid.get(1).rgb() != 0xFFFF55
+            || durLow.get(1).rgb() != 0xFF5555) {
+            helper.fail("DeceasedCraft formatDurabilityLine mismatch");
             return;
         }
         String strippedJson = DeceasedCraft.stripJsonComments(

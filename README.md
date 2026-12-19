@@ -6,6 +6,8 @@ Messages flow both ways between Minecraft chat and Discord, a single pinned mess
 
 Team, party, guild, colony, town, proximity, and whisper chats (such as FTB Teams, MineColonies, and Towntalk) stay private in Minecraft by default and are never forwarded to Discord.
 
+> **Modded Compatibility Note:** Because Minecraft mods render custom tooltips and item data in many different ways (often on the client side only), there may still be occasional edge cases where a specific item's custom tooltip, rarity, or stat block doesn't show up yet—or simply wasn't encountered during testing. If you run into an item that doesn't render as expected, feel free to leave a comment, open an issue or feature request, or submit a pull request, and I'll look into adding support when I have time!
+
 ## Supported Versions
 
 | Loader | Minecraft | Notes |
@@ -27,7 +29,7 @@ Everything runs on the server; players can join with a standard vanilla client.
 2. Place it in your server's `mods/` folder. On Fabric servers, make sure Fabric API is installed as well.
 3. Start the server once to generate `config/chromabridge.toml`.
 
-If you only want in-game hoverable item links without Discord integration, leave `bot_token` and `channel_id` blank—`/showitem` and `/showitems` still work normally.
+If you only want in-game hoverable item links without Discord integration, leave `bot_token` and `channel_id` blank. `/showitem` and `/showitems` still work normally.
 
 ### 2. Create a Discord bot
 
@@ -103,7 +105,3 @@ Alongside universal server-safe fallback formatting for standard `DataComponents
 - **Firearms & Survival:** Timeless and Classics Zero (TaCZ + gun packs, `gundb`, `tacz_eo`, `tacztweaks`), LesRaisins Tactical (`lrtactical`), Legendary Survival Overhaul, Protection Pixel, Spore, The Hordes, Item Scrapper, and Hazardous.
 - **Magic, Dimensions & Bosses:** L_Ender's Cataclysm, The Aether, Blue Skies, Mowzie's Mobs, The Twilight Forest, Alex's Caves, Ars Nouveau, Iron's Spells 'n Spellbooks, Botania, Hexerei, BetterEnd, BetterNether, and Prominent.
 - **Tech, Storage & Utilities:** Applied Energistics 2 (AE2), Mekanism, Create, Refined Storage, Powah, Modular Routers, Sophisticated Backpacks & Storage, Advanced Netherite, and Waystones.
-
-## License
-
-MIT — see [LICENSE](LICENSE).

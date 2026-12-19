@@ -456,12 +456,27 @@ final class DeceasedCraft {
         }
     }
 
+    private static boolean isTaczAmmoBox(ItemStack stack) {
+        if (!loaded("tacz") || stack == null || stack.isEmpty()) {
+            return false;
+        }
+        try {
+            ClassLoader cl = DeceasedCraft.class.getClassLoader();
+            Class<?> iAmmoBox = Class.forName("com.tacz.guns.api.item.IAmmoBox", false, cl);
+            return iAmmoBox.isInstance(stack.getItem());
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+            return false;
+        }
+    }
+
     private static void stage0TaczTooltips(ItemStack stack, List<List<TooltipText.Segment>> lines) {
         try {
             ClassLoader cl = DeceasedCraft.class.getClassLoader();
             Item item = stack.getItem();
             Class<?> iGun = Class.forName("com.tacz.guns.api.item.IGun", false, cl);
             if (iGun.isInstance(item)) {
+                stripFlatVanillaEnchantmentLines(stack, lines);
                 insertBeforeAttributes(lines, buildTaczGunTooltip(stack, iGun, cl));
                 return;
             }
@@ -472,6 +487,7 @@ final class DeceasedCraft {
             }
             Class<?> iAmmoBox = Class.forName("com.tacz.guns.api.item.IAmmoBox", false, cl);
             if (iAmmoBox.isInstance(item)) {
+                stripAmmoBoxUsageLines(lines);
                 insertBeforeAttributes(lines, buildTaczAmmoBoxTooltip(stack, iAmmoBox, cl));
                 return;
             }
@@ -487,6 +503,42 @@ final class DeceasedCraft {
             }
         } catch (Throwable failure) {
             rethrowVmError(failure);
+        }
+    }
+
+    private static void stripAmmoBoxUsageLines(List<List<TooltipText.Segment>> lines) {
+        String depositKey = translateKey("tooltip.tacz.ammo_box.usage.deposit").strip().toLowerCase(Locale.ROOT);
+        String removeKey = translateKey("tooltip.tacz.ammo_box.usage.remove").strip().toLowerCase(Locale.ROOT);
+        for (int i = 1; i < lines.size(); i++) {
+            String plain = stripLegacyCodes(linePlain(lines.get(i))).strip().toLowerCase(Locale.ROOT);
+            if (plain.startsWith("- deposit ammo:") || plain.startsWith("- remove ammo:")
+                || (!depositKey.isEmpty() && plain.equals(depositKey))
+                || (!removeKey.isEmpty() && plain.equals(removeKey))) {
+                lines.remove(i--);
+            }
+        }
+    }
+
+    private static void stripFlatVanillaEnchantmentLines(ItemStack stack, List<List<TooltipText.Segment>> lines) {
+        Set<String> vanillaPlain = new HashSet<>();
+        for (Map.Entry<Enchantment, Integer> entry : EnchantmentHelper.getEnchantments(stack).entrySet()) {
+            vanillaPlain.add(entry.getKey().getFullname(entry.getValue()).getString().strip().toLowerCase(Locale.ROOT));
+        }
+        if (vanillaPlain.isEmpty() && !stack.getEnchantmentTags().isEmpty()) {
+            List<Component> raw = new ArrayList<>();
+            ItemStack.appendEnchantmentNames(raw, stack.getEnchantmentTags());
+            for (Component c : raw) {
+                vanillaPlain.add(c.getString().strip().toLowerCase(Locale.ROOT));
+            }
+        }
+        if (vanillaPlain.isEmpty()) {
+            return;
+        }
+        for (int i = 1; i < lines.size(); i++) {
+            String p = linePlain(lines.get(i)).strip().toLowerCase(Locale.ROOT);
+            if (vanillaPlain.contains(p)) {
+                lines.remove(i--);
+            }
         }
     }
 
@@ -567,15 +619,15 @@ final class DeceasedCraft {
         if (taczPartVisible(hideFlags, partEnum, "BASE_INFO")) {
             int level = ((Number) iGun.getMethod("getLevel", ItemStack.class).invoke(item, stack)).intValue();
             int maxLevel = ((Number) iGun.getMethod("getMaxLevel").invoke(item)).intValue();
+            int expCur = ((Number) iGun.getMethod("getExpCurrentLevel", ItemStack.class).invoke(item, stack)).intValue();
+            int expNext = ((Number) iGun.getMethod("getExpToNextLevel", ItemStack.class).invoke(item, stack)).intValue();
             String levelPrefix = translateKey("tooltip.tacz.gun.level");
-            if (level >= maxLevel && maxLevel > 0) {
+            if (level >= maxLevel || expNext <= 0) {
                 out.add(List.of(
                     new TooltipText.Segment(levelPrefix, TACZ_MUTED),
                     new TooltipText.Segment(String.format(Locale.ROOT, "%d (MAX)", level), DARK_PURPLE)));
             } else {
-                int expCur = ((Number) iGun.getMethod("getExpCurrentLevel", ItemStack.class).invoke(item, stack)).intValue();
-                int expNext = ((Number) iGun.getMethod("getExpToNextLevel", ItemStack.class).invoke(item, stack)).intValue();
-                float pct = expNext > 0 ? Math.min(100.0f, (expCur * 100.0f) / expNext) : 0.0f;
+                float pct = Math.min(100.0f, (expCur * 100.0f) / expNext);
                 out.add(List.of(
                     new TooltipText.Segment(levelPrefix, TACZ_MUTED),
                     new TooltipText.Segment(String.format(Locale.ROOT, "%d (%.1f%%)", level, pct), YELLOW)));
@@ -644,6 +696,13 @@ final class DeceasedCraft {
             }
         }
 
+        // 6. tacz_eo: Gun enchantments right below Movement speed / Jam Chance and above Fire Mode / Attachments
+        List<List<TooltipText.Segment>> gunEnchs = buildEnchantmentLines(stack);
+        if (!gunEnchs.isEmpty()) {
+            out.add(BLANK_LINE);
+            out.addAll(gunEnchs);
+        }
+
         // Fire mode, RPM, and installed attachments (replaces the client-only "[Z] for Attachments" hint)
         Object fireMode = iGun.getMethod("getFireMode", ItemStack.class).invoke(item, stack);
         String fireModeStr = fireMode == null ? "" : formatFireMode(String.valueOf(fireMode));
@@ -659,6 +718,10 @@ final class DeceasedCraft {
                 } catch (Throwable ignored2) {
                 }
             }
+        }
+        List<List<TooltipText.Segment>> installedAttachments = buildTaczInstalledAttachments(stack, iGun, api, cl);
+        if (!gunEnchs.isEmpty() && (!fireModeStr.isEmpty() || rpm > 0 || !installedAttachments.isEmpty())) {
+            out.add(BLANK_LINE);
         }
         if (!fireModeStr.isEmpty() || rpm > 0) {
             List<TooltipText.Segment> specRow = new ArrayList<>();
@@ -676,16 +739,8 @@ final class DeceasedCraft {
             out.add(specRow);
         }
 
-        List<List<TooltipText.Segment>> installedAttachments = buildTaczInstalledAttachments(stack, iGun, api, cl);
         if (!installedAttachments.isEmpty()) {
             out.addAll(installedAttachments);
-        }
-
-        // 7. tacz_eo: Gun Enchantments inside gun tooltip
-        List<List<TooltipText.Segment>> gunEnchs = buildEnchantmentLines(stack);
-        if (!gunEnchs.isEmpty()) {
-            out.add(BLANK_LINE);
-            out.addAll(gunEnchs);
         }
 
         // 8. PACK_INFO
@@ -1086,6 +1141,10 @@ final class DeceasedCraft {
                 return;
             }
             List<List<TooltipText.Segment>> out = new ArrayList<>();
+            List<TooltipText.Segment> meleeSummary = buildLrTacticalMeleeSummary(stack, index);
+            if (!meleeSummary.isEmpty()) {
+                out.add(meleeSummary);
+            }
             Object tipKeyObj = index.getClass().getMethod("getTooltip").invoke(index);
             if (tipKeyObj instanceof String tipKey && !tipKey.isBlank()) {
                 String desc = translateKey(tipKey);
@@ -1108,7 +1167,8 @@ final class DeceasedCraft {
                             }
                             Object textObj = tl.getClass().getMethod("text").invoke(tl);
                             if (textObj instanceof Component comp && !comp.getString().isBlank()) {
-                                out.addAll(translateAndSegment(comp, GRAY));
+                                // AbstractClientItemTooltip.renderText draws TooltipLine rows in 0xFFAA00 (GOLD)
+                                out.addAll(translateAndSegment(comp, GOLD));
                             }
                         }
                     }
@@ -1119,6 +1179,93 @@ final class DeceasedCraft {
         } catch (Throwable failure) {
             rethrowVmError(failure);
         }
+    }
+
+    private static List<TooltipText.Segment> buildLrTacticalMeleeSummary(ItemStack stack, Object index) {
+        try {
+            ClassLoader cl = DeceasedCraft.class.getClassLoader();
+            Class<?> meleeIface = Class.forName("me.xjqsh.lrtactical.api.item.IMeleeWeapon", false, cl);
+            if (!meleeIface.isInstance(stack.getItem())) {
+                return List.of();
+            }
+            Multimap<Attribute, AttributeModifier> mods = stack.getAttributeModifiers(EquipmentSlot.MAINHAND);
+            if (mods == null || mods.isEmpty()) {
+                Object defObj = index.getClass().getMethod("getDefaultModifiers").invoke(index);
+                if (defObj instanceof Multimap<?, ?> raw) {
+                    Multimap<Attribute, AttributeModifier> copy = LinkedHashMultimap.create();
+                    for (Map.Entry<?, ?> e : raw.entries()) {
+                        if (e.getKey() instanceof Attribute a && e.getValue() instanceof AttributeModifier m) {
+                            copy.put(a, m);
+                        }
+                    }
+                    mods = copy;
+                }
+            }
+            if (mods == null || mods.isEmpty()) {
+                return List.of();
+            }
+            List<String> parts = new ArrayList<>(3);
+            if (mods.containsKey(Attributes.ATTACK_DAMAGE)) {
+                double dmg = computeTotalAttribute(1.0, mods.get(Attributes.ATTACK_DAMAGE));
+                dmg += EnchantmentHelper.getDamageBonus(stack, MobType.UNDEFINED);
+                parts.add(formatNumber(dmg) + " damage");
+            }
+            if (mods.containsKey(Attributes.MOVEMENT_SPEED)) {
+                double speedMult = computeMultiplierAttribute(mods.get(Attributes.MOVEMENT_SPEED));
+                if (speedMult > 0.0 && Math.abs(speedMult - 1.0) > 1e-6) {
+                    parts.add(formatNumber(speedMult) + "x speed");
+                }
+            }
+            if (mods.containsKey(Attributes.ATTACK_SPEED) || mods.containsKey(Attributes.ATTACK_DAMAGE)) {
+                double atkSpeed = mods.containsKey(Attributes.ATTACK_SPEED)
+                    ? computeTotalAttribute(4.0, mods.get(Attributes.ATTACK_SPEED))
+                    : 4.0;
+                parts.add(formatNumber(atkSpeed) + " attack speed");
+            }
+            if (parts.isEmpty()) {
+                return List.of();
+            }
+            List<TooltipText.Segment> row = new ArrayList<>();
+            for (int i = 0; i < parts.size(); i++) {
+                if (i > 0) {
+                    row.add(new TooltipText.Segment(" / ", GRAY));
+                }
+                row.add(new TooltipText.Segment(parts.get(i), WHITE));
+            }
+            return row;
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+            return List.of();
+        }
+    }
+
+    private static double computeTotalAttribute(double base, Collection<AttributeModifier> mods) {
+        double add = base;
+        double multBase = 1.0;
+        double multTotal = 1.0;
+        for (AttributeModifier m : mods) {
+            if (m.getOperation() == AttributeModifier.Operation.ADDITION) {
+                add += m.getAmount();
+            } else if (m.getOperation() == AttributeModifier.Operation.MULTIPLY_BASE) {
+                multBase += m.getAmount();
+            } else if (m.getOperation() == AttributeModifier.Operation.MULTIPLY_TOTAL) {
+                multTotal *= (1.0 + m.getAmount());
+            }
+        }
+        return add * multBase * multTotal;
+    }
+
+    private static double computeMultiplierAttribute(Collection<AttributeModifier> mods) {
+        double multBase = 1.0;
+        double multTotal = 1.0;
+        for (AttributeModifier m : mods) {
+            if (m.getOperation() == AttributeModifier.Operation.MULTIPLY_BASE) {
+                multBase += m.getAmount();
+            } else if (m.getOperation() == AttributeModifier.Operation.MULTIPLY_TOTAL) {
+                multTotal *= (1.0 + m.getAmount());
+            }
+        }
+        return multBase * multTotal;
     }
 
     // -------------------------------------------------------------------------
@@ -1306,30 +1453,8 @@ final class DeceasedCraft {
         ItemStack stack, List<List<TooltipText.Segment>> lines, boolean fallbackUsed, boolean isTaczGun
     ) {
         int hideFlags = getHideFlags(stack);
-        // Enchantments (for TaCZ guns, buildTaczGunTooltip already placed tacz_eo enchantments in-place;
-        // remove any duplicate flat vanilla enchantment rows emitted by ItemStack.getTooltipLines)
-        if (isTaczGun) {
-            Map<Enchantment, Integer> enchs = EnchantmentHelper.getEnchantments(stack);
-            if (!enchs.isEmpty()) {
-                Set<String> vanillaPlain = new HashSet<>();
-                for (Map.Entry<Enchantment, Integer> entry : enchs.entrySet()) {
-                    vanillaPlain.add(entry.getKey().getFullname(entry.getValue()).getString().strip().toLowerCase(Locale.ROOT));
-                }
-                int enchHeaderIdx = indexOfExactIgnoreCase(lines, translateKey("item.clean_tooltips.enchantments"));
-                for (int i = 1; i < lines.size(); i++) {
-                    if (enchHeaderIdx >= 0 && i > enchHeaderIdx) {
-                        break;
-                    }
-                    String p = linePlain(lines.get(i)).strip().toLowerCase(Locale.ROOT);
-                    if (vanillaPlain.contains(p)) {
-                        lines.remove(i--);
-                        if (enchHeaderIdx > i) {
-                            enchHeaderIdx--;
-                        }
-                    }
-                }
-            }
-        } else if ((hideFlags & ItemStack.TooltipPart.ENCHANTMENTS.getMask()) == 0) {
+        // Enchantments (for TaCZ guns, stage0TaczTooltips already replaced flat vanilla rows with tacz_eo section)
+        if (!isTaczGun && (hideFlags & ItemStack.TooltipPart.ENCHANTMENTS.getMask()) == 0) {
             Map<Enchantment, Integer> enchs = EnchantmentHelper.getEnchantments(stack);
             if (!enchs.isEmpty()) {
                 if (loaded("clean_tooltips")) {
@@ -1385,7 +1510,27 @@ final class DeceasedCraft {
     private static List<List<TooltipText.Segment>> buildEnchantmentLines(ItemStack stack) {
         Map<Enchantment, Integer> enchs = EnchantmentHelper.getEnchantments(stack);
         if (enchs.isEmpty()) {
-            return List.of();
+            ListTag rawTags = stack.getEnchantmentTags();
+            if (rawTags.isEmpty()) {
+                return List.of();
+            }
+            List<Component> rawComps = new ArrayList<>();
+            ItemStack.appendEnchantmentNames(rawComps, rawTags);
+            if (rawComps.isEmpty()) {
+                return List.of();
+            }
+            List<List<TooltipText.Segment>> fallback = new ArrayList<>();
+            if (loaded("clean_tooltips")) {
+                fallback.add(List.of(new TooltipText.Segment(translateKey("item.clean_tooltips.enchantments"), GRAY)));
+                for (Component c : rawComps) {
+                    fallback.add(List.of(new TooltipText.Segment(" " + c.getString(), GREEN)));
+                }
+            } else {
+                for (Component c : rawComps) {
+                    fallback.addAll(translateAndSegment(c, GRAY));
+                }
+            }
+            return fallback;
         }
         List<List<TooltipText.Segment>> out = new ArrayList<>();
         boolean clean = loaded("clean_tooltips");
@@ -1629,7 +1774,10 @@ final class DeceasedCraft {
             boolean merged = !children.isEmpty() || bonusBase != 0.0;
             Component baseComp = (Component) toBaseStatic.invoke(
                 null, attr, total, entityBase, merged, TooltipFlag.Default.NORMAL);
-            out.addAll(NativeChat.segments(baseComp));
+            // AttributesLibClient.applyTextFor wraps toBaseComponent in padded(" ", comp) + GOLD (merged) or DARK_GREEN
+            MutableComponent styledBase = Component.literal(" ").append(baseComp)
+                .withStyle(merged ? ChatFormatting.GOLD : ChatFormatting.DARK_GREEN);
+            out.addAll(NativeChat.segments(styledBase));
 
             if (merged) {
                 Component rawComp = (Component) toBaseStatic.invoke(
@@ -1893,6 +2041,9 @@ final class DeceasedCraft {
     // -------------------------------------------------------------------------
 
     private static void stage3CuriosInPlace(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
+        if (isTaczAmmoBox(stack)) {
+            return;
+        }
         try {
             ClassLoader cl = DeceasedCraft.class.getClassLoader();
             Class<?> curiosApi = Class.forName("top.theillusivec4.curios.api.CuriosApi", false, cl);
@@ -2076,7 +2227,7 @@ final class DeceasedCraft {
                 }
 
                 String rawName = (String) armorSetClass.getField("armorSetName").get(set);
-                String translatedName = rawName == null ? "" : translateKey(rawName);
+                String translatedName = cleanArmorSetTitle(rawName);
                 String titleLine = (titlePrefix + " " + translatedName + " " + titleSuffix).strip();
                 if (containsPlainIgnoreCase(lines, titleLine)) {
                     continue;
@@ -2084,9 +2235,9 @@ final class DeceasedCraft {
                 lines.add(BLANK_LINE);
                 lines.add(List.of(new TooltipText.Segment(titleLine, AQUA)));
 
-                // Set pieces (head=3, chest=2, legs=1, feet=0, mainHand=4, offHand=5)
+                // Set pieces matching spacecatasb TooltipEvent slot indices (head=3, chest=2, legs=1, feet=0, mainHand=-1, offHand=-2)
                 String[] slotFields = {"head", "chest", "legs", "boots", "mainHand", "offHand"};
-                int[] slotIndices = {3, 2, 1, 0, 4, 5};
+                int[] slotIndices = {3, 2, 1, 0, -1, -2};
                 for (int i = 0; i < slotFields.length; i++) {
                     Object piece = armorSetClass.getField(slotFields[i]).get(set);
                     if (piece == null) {
@@ -2094,15 +2245,21 @@ final class DeceasedCraft {
                     }
                     String pieceKey = (String) setPieceClass.getField("itemKey").get(piece);
                     if ("tacz:modern_kinetic_gun".equals(pieceKey)) {
+                        String slotName = i == 4
+                            ? translateKey("tooltip.translation.spacecatasb.slot.mainhand")
+                            : translateKey("tooltip.translation.spacecatasb.slot.offhand");
+                        ResourceLocation activeGunId = findActiveArmorSetGunId(piece, player, i == 4, stack, itemKey);
+                        if (activeGunId != null) {
+                            String activeName = resolveTaczGunDisplayName(activeGunId, cl);
+                            lines.add(List.of(new TooltipText.Segment("- " + activeName + " (" + slotName + ")", GREEN)));
+                            continue;
+                        }
                         List<String> gunNames = extractArmorSetGunNames(piece, cl);
                         if (!gunNames.isEmpty()) {
-                            String slotName = i == 4
-                                ? translateKey("tooltip.translation.spacecatasb.slot.mainhand")
-                                : translateKey("tooltip.translation.spacecatasb.slot.offhand");
                             String summary = gunNames.size() <= 4
                                 ? String.join(", ", gunNames)
                                 : String.join(", ", gunNames.subList(0, 4)) + " (+" + (gunNames.size() - 4) + " more)";
-                            lines.add(List.of(new TooltipText.Segment(slotName + ": " + summary, GRAY)));
+                            lines.add(List.of(new TooltipText.Segment("- " + summary + " (" + slotName + ")", GRAY)));
                             continue;
                         }
                     }
@@ -2122,7 +2279,10 @@ final class DeceasedCraft {
                     } else if (pieceKey != null && !pieceKey.isBlank()) {
                         Item pieceItem = BuiltInRegistries.ITEM.get(new ResourceLocation(pieceKey));
                         String label = pieceItem.getDescription().getString();
-                        lines.add(List.of(new TooltipText.Segment(" " + label, GRAY)));
+                        String suffix = i == 4
+                            ? " (" + translateKey("tooltip.translation.spacecatasb.slot.mainhand") + ")"
+                            : (i == 5 ? " (" + translateKey("tooltip.translation.spacecatasb.slot.offhand") + ")" : "");
+                        lines.add(List.of(new TooltipText.Segment("- " + label + suffix, GRAY)));
                     }
                 }
 
@@ -2176,7 +2336,7 @@ final class DeceasedCraft {
             }
             StringBuilder row = new StringBuilder();
             if (!interStr.isEmpty()) {
-                row.append("[").append(interStr).append("] ");
+                row.append("(").append(interStr).append(") ");
             }
             row.append(descText);
             float chance = readFloatField(bonus, "percentageChance");
@@ -2188,8 +2348,77 @@ final class DeceasedCraft {
             if (condObj instanceof Component condComp && !condComp.getString().isBlank()) {
                 row.append(" ").append(condComp.getString().strip());
             }
-            lines.add(List.of(new TooltipText.Segment(row.toString(), GREEN)));
+            lines.add(legacySegments(row.toString(), GREEN));
         }
+    }
+
+    static String cleanArmorSetTitle(String rawName) {
+        if (rawName == null || rawName.isBlank()) {
+            return "";
+        }
+        String prefixedKey = "tooltip.translation.spacecatasb.settitle." + rawName;
+        String resolved = translateKey(prefixedKey);
+        if (resolved.equals(prefixedKey)) {
+            resolved = translateKey(rawName);
+        }
+        if (resolved.equals(rawName) && rawName.contains(".")) {
+            String stripped = rawName;
+            if (stripped.startsWith("armors.")) {
+                stripped = stripped.substring("armors.".length());
+            }
+            if (stripped.endsWith(".title")) {
+                stripped = stripped.substring(0, stripped.length() - ".title".length());
+            }
+            resolved = titleCase(stripped);
+        }
+        resolved = stripLegacyCodes(resolved).strip();
+        if (resolved.endsWith(" Title") && resolved.length() > " Title".length()) {
+            resolved = resolved.substring(0, resolved.length() - " Title".length()).strip();
+        }
+        return resolved;
+    }
+
+    private static ResourceLocation findActiveArmorSetGunId(
+        Object piece, Player player, boolean mainHand, ItemStack inspectedStack, String inspectedKey
+    ) {
+        if (player != null) {
+            ItemStack held = mainHand ? player.getMainHandItem() : player.getOffhandItem();
+            ResourceLocation heldId = matchingGunIdForPiece(piece, held);
+            if (heldId != null) {
+                return heldId;
+            }
+        }
+        if ("tacz:modern_kinetic_gun".equals(inspectedKey)) {
+            return matchingGunIdForPiece(piece, inspectedStack);
+        }
+        return null;
+    }
+
+    private static ResourceLocation matchingGunIdForPiece(Object piece, ItemStack candidate) {
+        if (candidate == null || candidate.isEmpty()) {
+            return null;
+        }
+        CompoundTag tag = candidate.getTag();
+        String gunId = tag == null ? "" : tag.getString("GunId");
+        if (gunId.isEmpty()) {
+            return null;
+        }
+        try {
+            Object tagData = piece.getClass().getField("tagData").get(piece);
+            if (tagData == null) {
+                return null;
+            }
+            Object tagsObj = tagData.getClass().getField("tags").get(tagData);
+            if (tagsObj instanceof String[] tags) {
+                for (String t : tags) {
+                    if (t != null && t.contains(gunId)) {
+                        return ResourceLocation.tryParse(gunId);
+                    }
+                }
+            }
+        } catch (Throwable ignored) {
+        }
+        return null;
     }
 
     private static boolean armorSetMatchesTaczGun(Object set, ItemStack stack) {
@@ -2276,13 +2505,6 @@ final class DeceasedCraft {
             if (!scrappable.equals("tooltip.item_scrapper.scrappable") && !containsPlainIgnoreCase(lines, scrappable)) {
                 lines.add(List.of(new TooltipText.Segment(scrappable, GREEN)));
             }
-            double hits = cfg.getClass().getField("requiredHits").getDouble(cfg);
-            if (hits > 0.0) {
-                String hitsLine = formatLang("tooltip.item_scrapper.required_hits", String.format(Locale.ROOT, "%.1f", hits));
-                if (!hitsLine.contains("tooltip.item_scrapper") && !containsPlainIgnoreCase(lines, hitsLine)) {
-                    lines.add(List.of(new TooltipText.Segment(hitsLine, GRAY)));
-                }
-            }
         } catch (Throwable failure) {
             rethrowVmError(failure);
         }
@@ -2330,16 +2552,26 @@ final class DeceasedCraft {
         }
         int max = stack.getMaxDamage();
         int rem = Math.max(0, max - stack.getDamageValue());
-        double ratio = (double) rem / (double) max;
-        int valColor = ratio <= 0.1 ? RED : (ratio <= 0.5 ? YELLOW : GREEN);
+        lines.add(BLANK_LINE);
+        lines.add(formatDurabilityLine(rem, max));
+    }
+
+    static List<TooltipText.Segment> formatDurabilityLine(int remaining, int max) {
+        int rem = Math.max(0, Math.min(remaining, max));
+        double ratio = max > 0 ? (double) rem / (double) max : 0.0;
+        int valColor = ratio > 0.5 ? GREEN : (ratio > 0.1 ? YELLOW : RED);
         String label = Language.getInstance().has("item.clean_tooltips.durability")
             ? translateKey("item.clean_tooltips.durability")
             : "Durability:";
-        lines.add(BLANK_LINE);
-        lines.add(List.of(
+        if (rem == max) {
+            return List.of(
+                new TooltipText.Segment(label + " ", GRAY),
+                new TooltipText.Segment(Integer.toString(max), GREEN));
+        }
+        return List.of(
             new TooltipText.Segment(label + " ", GRAY),
             new TooltipText.Segment(Integer.toString(rem), valColor),
-            new TooltipText.Segment("/" + max, GRAY)));
+            new TooltipText.Segment(" / " + max, GRAY));
     }
 
     // -------------------------------------------------------------------------
@@ -2393,6 +2625,8 @@ final class DeceasedCraft {
             || low.contains("hold shift to view")
             || low.contains("hold [shift] to view")
             || low.contains("press shift to show")
+            || low.startsWith("- deposit ammo:")
+            || low.startsWith("- remove ammo:")
             || low.equals("[-]")
             || low.equals("[+]");
     }
