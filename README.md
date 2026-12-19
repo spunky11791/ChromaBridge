@@ -8,6 +8,11 @@ Team, party, guild, colony, town, proximity, and whisper chats (such as FTB Team
 
 > **Modded Compatibility Note:** Because Minecraft mods render custom tooltips and item data in many different ways (often on the client side only), there may still be occasional edge cases where a specific item's custom tooltip, rarity, or stat block doesn't show up yet—or simply wasn't encountered during testing. If you run into an item that doesn't render as expected, feel free to leave a comment, open an issue or feature request, or submit a pull request, and I'll look into adding support when I have time!
 
+
+Contributing
+
+Contributions, bug reports, and new mod compatibility pull requests are welcome! If you'd like to add support for another mod or modpack—including with AI coding assistants—check out AGENTS.md and CONTRIBUTING.md in the repository for project layout, loader isolation, and server-safety guidelines.
+
 ## Supported Versions
 
 | Loader | Minecraft | Notes |
