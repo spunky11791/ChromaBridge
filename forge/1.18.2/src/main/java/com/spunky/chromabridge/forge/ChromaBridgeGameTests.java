@@ -730,6 +730,18 @@ public final class ChromaBridgeGameTests {
             helper.fail("DawnCraft Iron's Spellbooks tick formatting mismatch");
             return;
         }
+        var armorKey = new net.minecraft.resources.ResourceLocation("minecraft", "generic.armor");
+        var toughKey = new net.minecraft.resources.ResourceLocation("minecraft", "generic.armor_toughness");
+        var kbKey = new net.minecraft.resources.ResourceLocation("minecraft", "generic.knockback_resistance");
+        var stunKey = new net.minecraft.resources.ResourceLocation("epicfight", "stun_armor");
+        var weightKey = new net.minecraft.resources.ResourceLocation("epicfight", "weight");
+        if (!(DawnCraft.compareAttributeKeys(armorKey, toughKey) < 0
+            && DawnCraft.compareAttributeKeys(toughKey, kbKey) < 0
+            && DawnCraft.compareAttributeKeys(kbKey, stunKey) < 0
+            && DawnCraft.compareAttributeKeys(stunKey, weightKey) < 0)) {
+            helper.fail("DawnCraft attribute key ordering must sort by path first (matching Apotheosis sortedMap)");
+            return;
+        }
         List<List<com.spunky.chromabridge.TooltipText.Segment>> rawCleaned = DawnCraft.cleanupLines(List.of(
             List.of(new com.spunky.chromabridge.TooltipText.Segment("Netherite Tachi", 0xFFFFFF)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER", 0xFFFFFF)),

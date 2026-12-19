@@ -182,14 +182,16 @@ final class DawnCraft {
         //          white Impact -> Hit X Enemies -> Armor Negation right after Attack Speed; no Innate Skill)
         runIsolated("epicfight", () -> stage3EpicFightInPlace(stack, player, lines));
 
-        // Stage 4: In-place Obscure API Shift + Curios + DawnCraft Masks + Majrusz Item Sets
+        // Stage 4: In-place Obscure API Shift + Curios + DawnCraft Masks
         runIsolated("obscure_api", () -> stage4ObscureApiShift(stack, player, lines));
         runIsolated("curios", () -> stage4CuriosInPlace(stack, player, lines));
         runIsolated("dawncraft", () -> appendDeduped(lines, dawnCraftMaskTooltip(stack)));
-        runIsolated("mlib", () -> appendDeduped(lines, majruszItemSetTooltip(stack, player)));
 
         // Stage 5: EnchantLimiter (Enchantment Points + EnchantedBookItem Shift cost breakdown rows)
         runIsolated("enchantlimiter", () -> stage5EnchantLimiter(stack, lines));
+
+        // Stage 5b: Majrusz Library Item Sets & Set Bonuses (after Enchantment Points, preserving blank separators)
+        runIsolated("mlib", () -> stage5bMajruszItemSets(stack, player, lines));
 
         // Stage 6: Iron's Spellbooks Imbued Spell at the very end (after Enchantment Points)
         runIsolated("irons_spellbooks", () -> stage6IronsImbuedSpell(stack, player, lines));
@@ -833,16 +835,29 @@ final class DawnCraft {
             }
         }
         entries.sort(Comparator
-            .comparing((Map.Entry<Attribute, AttributeModifier> e) -> {
-                ResourceLocation key = Registry.ATTRIBUTE.getKey(e.getKey());
-                return key == null ? e.getKey().getDescriptionId() : key.toString();
-            })
+            .comparing(
+                (Map.Entry<Attribute, AttributeModifier> e) -> Registry.ATTRIBUTE.getKey(e.getKey()),
+                DawnCraft::compareAttributeKeys)
             .thenComparingInt(e -> e.getValue().getOperation().ordinal())
+            .thenComparing((a, b) -> Double.compare(b.getValue().getAmount(), a.getValue().getAmount()))
             .thenComparing(e -> e.getValue().getId()));
         for (Map.Entry<Attribute, AttributeModifier> entry : entries) {
             copy.put(entry.getKey(), entry.getValue());
         }
         return copy;
+    }
+
+    static int compareAttributeKeys(ResourceLocation a, ResourceLocation b) {
+        if (a == b) {
+            return 0;
+        }
+        if (a == null) {
+            return 1;
+        }
+        if (b == null) {
+            return -1;
+        }
+        return a.compareTo(b);
     }
 
     private static Set<UUID> collectApotheosisGemUuids(ItemStack stack) {
@@ -2063,34 +2078,101 @@ final class DawnCraft {
         return List.of();
     }
 
-    private static List<List<TooltipText.Segment>> majruszItemSetTooltip(ItemStack stack, Player player) {
-        if (player == null) {
-            return List.of();
+    private static void stage5bMajruszItemSets(
+        ItemStack stack, Player player, List<List<TooltipText.Segment>> lines
+    ) {
+        List<List<TooltipText.Segment>> setLines = majruszItemSetTooltip(stack, player);
+        if (setLines.isEmpty()) {
+            return;
         }
+        // Only skip if the set's own title header is already present (never dedupe piece names against Line 0)
+        for (List<TooltipText.Segment> line : setLines) {
+            String plain = linePlain(line).strip();
+            if (!plain.isEmpty()) {
+                if (containsPlainIgnoreCase(lines, plain)) {
+                    return;
+                }
+                break;
+            }
+        }
+        lines.addAll(setLines);
+    }
+
+    private static List<List<TooltipText.Segment>> majruszItemSetTooltip(ItemStack stack, Player player) {
         List<List<TooltipText.Segment>> out = new ArrayList<>();
         try {
             ClassLoader cl = DawnCraft.class.getClassLoader();
             Class<?> itemSetClass = Class.forName("com.mlib.itemsets.ItemSet", false, cl);
-            Class<?> tooltipClass = Class.forName("com.mlib.itemsets.ItemSetTooltip", false, cl);
+            Class<?> itemDataClass = Class.forName("com.mlib.itemsets.ItemData", false, cl);
+            Class<?> bonusDataClass = Class.forName("com.mlib.itemsets.BonusData", false, cl);
             Object setsObj = itemSetClass.getField("ITEM_SETS").get(null);
             if (!(setsObj instanceof List<?> sets) || sets.isEmpty()) {
                 return out;
             }
             Method isPartOfSet = itemSetClass.getMethod("isPartOfSet", ItemStack.class);
-            Method addItemList = tooltipClass.getDeclaredMethod("addItemList", List.class, itemSetClass, Player.class);
-            Method addBonusList = tooltipClass.getDeclaredMethod("addBonusList", List.class, itemSetClass, Player.class);
-            addItemList.setAccessible(true);
-            addBonusList.setAccessible(true);
-            List<Component> raw = new ArrayList<>();
+            Method getTranslatedName = itemSetClass.getMethod("getTranslatedName");
+            Method countEquippedItems = itemSetClass.getMethod("countEquippedItems", LivingEntity.class);
+            Method getTotalItemsCount = itemSetClass.getMethod("getTotalItemsCount");
+            Method getChatFormatting = itemSetClass.getMethod("getChatFormatting");
+            Method getItems = itemSetClass.getMethod("getItems");
+            Method getBonuses = itemSetClass.getMethod("getBonuses");
+
+            Method itemIsEquipped = itemDataClass.getMethod("isEquipped", LivingEntity.class);
+            Method itemTranslatedName = itemDataClass.getMethod("getTranslatedName");
+
+            Method bonusConditionMet = bonusDataClass.getMethod("isConditionMet", itemSetClass, LivingEntity.class);
+            Method bonusRequirements = bonusDataClass.getMethod("buildTranslatedRequirements", itemSetClass, boolean.class);
+            Method bonusName = bonusDataClass.getMethod("buildTranslatedName", itemSetClass, boolean.class);
+
             for (Object set : sets) {
-                if (set != null && Boolean.TRUE.equals(isPartOfSet.invoke(set, stack))) {
-                    addItemList.invoke(null, raw, set, player);
-                    addBonusList.invoke(null, raw, set, player);
+                if (set == null || !Boolean.TRUE.equals(isPartOfSet.invoke(set, stack))) {
+                    continue;
                 }
-            }
-            for (Component comp : raw) {
-                if (comp != null && !comp.getString().isBlank()) {
-                    out.addAll(NativeChat.segments(comp));
+                Component setName = (Component) getTranslatedName.invoke(set);
+                int equipped = player != null
+                    ? ((Number) countEquippedItems.invoke(set, player)).intValue()
+                    : 0;
+                int total = ((Number) getTotalItemsCount.invoke(set)).intValue();
+                Object fmtObj = getChatFormatting.invoke(set);
+                ChatFormatting activeFormat = fmtObj instanceof ChatFormatting cf ? cf : ChatFormatting.GOLD;
+
+                out.add(BLANK_LINE);
+                Component itemTitle = new TranslatableComponent(
+                    "mlib.item_sets.item_title", setName, equipped, total).withStyle(ChatFormatting.GRAY);
+                out.addAll(NativeChat.segments(itemTitle));
+
+                Object itemStreamObj = getItems.invoke(set);
+                if (itemStreamObj instanceof java.util.stream.Stream<?> stream) {
+                    for (Object itemData : stream.toList()) {
+                        if (itemData == null) {
+                            continue;
+                        }
+                        boolean isEq = player != null && Boolean.TRUE.equals(itemIsEquipped.invoke(itemData, player));
+                        Component itemName = (Component) itemTranslatedName.invoke(itemData);
+                        Component row = new TranslatableComponent("mlib.item_sets.item", itemName)
+                            .withStyle(isEq ? activeFormat : ChatFormatting.DARK_GRAY);
+                        out.addAll(NativeChat.segments(row));
+                    }
+                }
+
+                out.add(BLANK_LINE);
+                Component bonusTitle = new TranslatableComponent("mlib.item_sets.bonus_title", setName)
+                    .withStyle(ChatFormatting.GRAY);
+                out.addAll(NativeChat.segments(bonusTitle));
+
+                Object bonusStreamObj = getBonuses.invoke(set);
+                if (bonusStreamObj instanceof java.util.stream.Stream<?> stream) {
+                    for (Object bonusData : stream.toList()) {
+                        if (bonusData == null) {
+                            continue;
+                        }
+                        boolean met = player != null && Boolean.TRUE.equals(bonusConditionMet.invoke(bonusData, set, player));
+                        Component reqComp = (Component) bonusRequirements.invoke(bonusData, set, met);
+                        Component nameComp = (Component) bonusName.invoke(bonusData, set, met);
+                        Component row = new TranslatableComponent("mlib.item_sets.bonus", reqComp, nameComp)
+                            .withStyle(met ? activeFormat : ChatFormatting.DARK_GRAY);
+                        out.addAll(NativeChat.segments(row));
+                    }
                 }
             }
         } catch (Throwable failure) {
