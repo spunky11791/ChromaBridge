@@ -3,6 +3,9 @@ package com.spunky.chromabridge.forge;
 import com.google.common.collect.LinkedHashMultimap;
 import com.google.common.collect.Multimap;
 import com.spunky.chromabridge.TooltipText;
+import java.lang.invoke.MethodHandle;
+import java.lang.invoke.MethodHandles;
+import java.lang.invoke.MethodType;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
@@ -412,9 +415,6 @@ final class DawnCraft {
         Object spell, Player player, String castSourceName
     ) throws Throwable {
         ClassLoader cl = DawnCraft.class.getClassLoader();
-        Class<?> tooltipsUtils = Class.forName("io.redspace.ironsspellbooks.util.TooltipsUtils", false, cl);
-        Class<?> utilsClass = Class.forName("io.redspace.ironsspellbooks.util.Utils", false, cl);
-        Class<?> castTypeClass = Class.forName("io.redspace.ironsspellbooks.spells.CastType", false, cl);
         Class<?> castSourceClass = Class.forName("io.redspace.ironsspellbooks.spells.CastSource", false, cl);
         Class<?> spellTypeClass = Class.forName("io.redspace.ironsspellbooks.spells.SpellType", false, cl);
         Class<?> magicManager = Class.forName("io.redspace.ironsspellbooks.capabilities.magic.MagicManager", false, cl);
@@ -430,44 +430,30 @@ final class DawnCraft {
             new TextComponent(Integer.toString(level))
         ).withStyle(schoolDisplay.getStyle());
 
-        @SuppressWarnings("unchecked")
-        List<MutableComponent> uniqueInfo = (List<MutableComponent>) spell.getClass()
-            .getMethod("getUniqueInfo", LivingEntity.class).invoke(spell, player);
+        List<MutableComponent> uniqueInfo = invokeIronsUniqueInfo(spell, player);
         Object castType = spell.getClass().getMethod("getCastType").invoke(spell);
         int manaCost = ((Number) spell.getClass().getMethod("getManaCost").invoke(spell)).intValue();
-        MutableComponent manaComp = ((MutableComponent) tooltipsUtils
-            .getMethod("getManaCostComponent", castTypeClass, int.class)
-            .invoke(null, castType, manaCost)).withStyle(ChatFormatting.BLUE);
+        MutableComponent manaComp = ironsManaCostComponent(castType, manaCost);
 
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        Object castSource = Enum.valueOf((Class<? extends Enum>) castSourceClass, castSourceName);
-        int cdTicks = ((Number) magicManager
-            .getMethod("getEffectiveSpellCooldown", spellTypeClass, Player.class, castSourceClass)
-            .invoke(null, spellType, player, castSource)).intValue();
-        String cdFormatted = (String) utilsClass.getMethod("timeFromTicks", float.class, int.class)
-            .invoke(null, (float) cdTicks, 1);
+        int cdTicks = computeIronsCooldownTicks(magicManager, spellTypeClass, castSourceClass, spell, spellType, player, castSourceName);
+        String cdFormatted = ironsTimeFromTicks((float) cdTicks, 1);
         MutableComponent cdComp = new TranslatableComponent(
             "tooltip.irons_spellbooks.cooldown_length_seconds", cdFormatted).withStyle(ChatFormatting.BLUE);
 
         List<List<TooltipText.Segment>> out = new ArrayList<>();
         out.add(BLANK_LINE);
         out.addAll(NativeChat.segments(title));
-        if (uniqueInfo != null) {
-            for (MutableComponent info : uniqueInfo) {
-                if (info != null) {
-                    out.addAll(NativeChat.segments(
-                        new TextComponent(" ").append(info.copy().withStyle(ChatFormatting.DARK_GREEN))));
-                }
+        for (MutableComponent info : uniqueInfo) {
+            if (info != null) {
+                out.addAll(NativeChat.segments(
+                    new TextComponent(" ").append(info.copy().withStyle(ChatFormatting.DARK_GREEN))));
             }
         }
         if (!"INSTANT".equals(String.valueOf(castType))) {
             int castTicks = ((Number) spell.getClass()
                 .getMethod("getEffectiveCastTime", LivingEntity.class).invoke(spell, player)).intValue();
-            String castFormatted = (String) utilsClass.getMethod("timeFromTicks", float.class, int.class)
-                .invoke(null, (float) castTicks, 1);
-            MutableComponent castComp = ((MutableComponent) tooltipsUtils
-                .getMethod("getCastTimeComponent", castTypeClass, String.class)
-                .invoke(null, castType, castFormatted)).withStyle(ChatFormatting.BLUE);
+            String castFormatted = ironsTimeFromTicks((float) castTicks, 1);
+            MutableComponent castComp = ironsCastTimeComponent(castType, castFormatted);
             out.addAll(NativeChat.segments(new TextComponent(" ").append(castComp)));
         }
         boolean includeMana = true;
@@ -485,9 +471,6 @@ final class DawnCraft {
         Object spell, Player player
     ) throws Throwable {
         ClassLoader cl = DawnCraft.class.getClassLoader();
-        Class<?> tooltipsUtils = Class.forName("io.redspace.ironsspellbooks.util.TooltipsUtils", false, cl);
-        Class<?> utilsClass = Class.forName("io.redspace.ironsspellbooks.util.Utils", false, cl);
-        Class<?> castTypeClass = Class.forName("io.redspace.ironsspellbooks.spells.CastType", false, cl);
         Class<?> castSourceClass = Class.forName("io.redspace.ironsspellbooks.spells.CastSource", false, cl);
         Class<?> spellTypeClass = Class.forName("io.redspace.ironsspellbooks.spells.SpellType", false, cl);
         Class<?> magicManager = Class.forName("io.redspace.ironsspellbooks.capabilities.magic.MagicManager", false, cl);
@@ -506,22 +489,13 @@ final class DawnCraft {
                 .withStyle(rarityDisplay.getStyle())
         );
 
-        @SuppressWarnings("unchecked")
-        List<MutableComponent> uniqueInfo = (List<MutableComponent>) spell.getClass()
-            .getMethod("getUniqueInfo", LivingEntity.class).invoke(spell, player);
+        List<MutableComponent> uniqueInfo = invokeIronsUniqueInfo(spell, player);
         Object castType = spell.getClass().getMethod("getCastType").invoke(spell);
         int manaCost = ((Number) spell.getClass().getMethod("getManaCost").invoke(spell)).intValue();
-        MutableComponent manaComp = ((MutableComponent) tooltipsUtils
-            .getMethod("getManaCostComponent", castTypeClass, int.class)
-            .invoke(null, castType, manaCost)).withStyle(ChatFormatting.BLUE);
+        MutableComponent manaComp = ironsManaCostComponent(castType, manaCost);
 
-        @SuppressWarnings({"rawtypes", "unchecked"})
-        Object scrollSource = Enum.valueOf((Class<? extends Enum>) castSourceClass, "SCROLL");
-        int cdTicks = ((Number) magicManager
-            .getMethod("getEffectiveSpellCooldown", spellTypeClass, Player.class, castSourceClass)
-            .invoke(null, spellType, player, scrollSource)).intValue();
-        String cdFormatted = (String) utilsClass.getMethod("timeFromTicks", float.class, int.class)
-            .invoke(null, (float) cdTicks, 1);
+        int cdTicks = computeIronsCooldownTicks(magicManager, spellTypeClass, castSourceClass, spell, spellType, player, "SCROLL");
+        String cdFormatted = ironsTimeFromTicks((float) cdTicks, 1);
         MutableComponent cdComp = new TranslatableComponent(
             "tooltip.irons_spellbooks.cooldown_length_seconds", cdFormatted).withStyle(ChatFormatting.BLUE);
         MutableComponent headerComp = new TranslatableComponent("tooltip.irons_spellbooks.scroll_tooltip")
@@ -531,22 +505,17 @@ final class DawnCraft {
 
         List<List<TooltipText.Segment>> out = new ArrayList<>();
         out.addAll(NativeChat.segments(levelLine));
-        if (uniqueInfo != null) {
-            for (MutableComponent info : uniqueInfo) {
-                if (info != null) {
-                    out.addAll(NativeChat.segments(
-                        new TextComponent(" ").append(info.copy().withStyle(ChatFormatting.DARK_GREEN))));
-                }
+        for (MutableComponent info : uniqueInfo) {
+            if (info != null) {
+                out.addAll(NativeChat.segments(
+                    new TextComponent(" ").append(info.copy().withStyle(ChatFormatting.DARK_GREEN))));
             }
         }
         if (!"INSTANT".equals(String.valueOf(castType))) {
             int castTicks = ((Number) spell.getClass()
                 .getMethod("getEffectiveCastTime", LivingEntity.class).invoke(spell, player)).intValue();
-            String castFormatted = (String) utilsClass.getMethod("timeFromTicks", float.class, int.class)
-                .invoke(null, (float) castTicks, 1);
-            MutableComponent castComp = ((MutableComponent) tooltipsUtils
-                .getMethod("getCastTimeComponent", castTypeClass, String.class)
-                .invoke(null, castType, castFormatted)).withStyle(ChatFormatting.BLUE);
+            String castFormatted = ironsTimeFromTicks((float) castTicks, 1);
+            MutableComponent castComp = ironsCastTimeComponent(castType, castFormatted);
             out.addAll(NativeChat.segments(new TextComponent(" ").append(castComp)));
         }
         out.add(BLANK_LINE);
@@ -555,6 +524,81 @@ final class DawnCraft {
         out.addAll(NativeChat.segments(cdComp));
         out.addAll(NativeChat.segments(schoolDisplay));
         return out;
+    }
+
+    @SuppressWarnings("unchecked")
+    private static List<MutableComponent> invokeIronsUniqueInfo(Object spell, Player player) {
+        try {
+            Object raw = spell.getClass().getMethod("getUniqueInfo", LivingEntity.class).invoke(spell, player);
+            if (raw instanceof List<?> list) {
+                return (List<MutableComponent>) list;
+            }
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+        }
+        return List.of();
+    }
+
+    private static int computeIronsCooldownTicks(
+        Class<?> magicManager,
+        Class<?> spellTypeClass,
+        Class<?> castSourceClass,
+        Object spell,
+        Object spellType,
+        Player player,
+        String castSourceName
+    ) {
+        try {
+            @SuppressWarnings({"rawtypes", "unchecked"})
+            Object castSource = Enum.valueOf((Class<? extends Enum>) castSourceClass, castSourceName);
+            return ((Number) magicManager
+                .getMethod("getEffectiveSpellCooldown", spellTypeClass, Player.class, castSourceClass)
+                .invoke(null, spellType, player, castSource)).intValue();
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+        }
+        try {
+            int base = ((Number) spell.getClass().getMethod("getSpellCooldown").invoke(spell)).intValue();
+            return "SWORD".equals(castSourceName) ? base * 2 : base;
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+            return 0;
+        }
+    }
+
+    private static MutableComponent ironsCastTimeComponent(Object castType, String formattedTime) {
+        String name = String.valueOf(castType);
+        return switch (name) {
+            case "CONTINUOUS" -> new TranslatableComponent("tooltip.irons_spellbooks.cast_continuous", formattedTime)
+                .withStyle(ChatFormatting.BLUE);
+            case "LONG" -> new TranslatableComponent("tooltip.irons_spellbooks.cast_long", formattedTime)
+                .withStyle(ChatFormatting.BLUE);
+            case "CHARGE" -> new TranslatableComponent("tooltip.irons_spellbooks.cast_charge", formattedTime)
+                .withStyle(ChatFormatting.BLUE);
+            default -> new TranslatableComponent("ui.irons_spellbooks.cast_instant")
+                .withStyle(ChatFormatting.BLUE);
+        };
+    }
+
+    private static MutableComponent ironsManaCostComponent(Object castType, int manaCost) {
+        if ("CONTINUOUS".equals(String.valueOf(castType))) {
+            return new TranslatableComponent("tooltip.irons_spellbooks.mana_cost_per_second", manaCost * 2)
+                .withStyle(ChatFormatting.BLUE);
+        }
+        return new TranslatableComponent("tooltip.irons_spellbooks.mana_cost", manaCost)
+            .withStyle(ChatFormatting.BLUE);
+    }
+
+    static String ironsTimeFromTicks(float ticks, int decimalPlaces) {
+        String unit = "s";
+        float value = ticks / 20.0f;
+        if (value > 60.0f) {
+            value /= 60.0f;
+            unit = "m";
+        }
+        double asDouble = value;
+        int places = (asDouble % 1.0 == 0.0) ? 0 : decimalPlaces;
+        return String.format(Locale.ROOT, "%." + places + "f", asDouble) + unit;
     }
 
     private static boolean ironsSwordsConsumeMana() {
@@ -613,7 +657,6 @@ final class DawnCraft {
             return;
         }
         List<List<TooltipText.Segment>> lore = new ArrayList<>();
-        lore.add(BLANK_LINE);
         lore.addAll(NativeChat.segments(comp));
         insertBeforeAttributes(lines, lore);
     }
@@ -1278,10 +1321,29 @@ final class DawnCraft {
                 int mainEnd = findSlotBlockEnd(lines, mainStart);
                 String adLabel = new TranslatableComponent(Attributes.ATTACK_DAMAGE.getDescriptionId()).getString();
                 String asLabel = new TranslatableComponent(Attributes.ATTACK_SPEED.getDescriptionId()).getString();
-                Class<?> playerPatchClass = Class.forName(
-                    "yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch", false, cl);
-                Class<?> capItemClass = Class.forName(
-                    "yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
+
+                // Use MethodHandles.publicLookup().findVirtual on PlayerPatch instead of Class.getMethod(...)
+                // because PlayerPatch/LivingEntityPatch declare client-typed methods (ClientAnimator/LocalPlayerPatch)
+                // that blow up Class.getDeclaredMethods0 on dedicated servers.
+                MethodHandle getModBaseDmg = null;
+                MethodHandle getModAtkSpd = null;
+                if (patch != null) {
+                    try {
+                        Class<?> playerPatchClass = Class.forName(
+                            "yesman.epicfight.world.capabilities.entitypatch.player.PlayerPatch", false, cl);
+                        Class<?> capItemClass = Class.forName(
+                            "yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
+                        MethodHandles.Lookup lookup = MethodHandles.publicLookup();
+                        getModBaseDmg = lookup.findVirtual(
+                            playerPatchClass, "getModifiedBaseDamage",
+                            MethodType.methodType(float.class, float.class));
+                        getModAtkSpd = lookup.findVirtual(
+                            playerPatchClass, "getModifiedAttackSpeed",
+                            MethodType.methodType(float.class, capItemClass, float.class));
+                    } catch (Throwable failure) {
+                        rethrowVmError(failure);
+                    }
+                }
 
                 for (int i = mainStart + 1; i < mainEnd; i++) {
                     String raw = linePlain(lines.get(i));
@@ -1290,27 +1352,29 @@ final class DawnCraft {
                         continue;
                     }
                     if (endsWithAttributeLabel(stripped, adLabel)) {
-                        if (patch != null) {
-                            float rawDmg = ((Number) playerPatchClass
-                                .getMethod("getWeaponAttribute", Attribute.class, ItemStack.class)
-                                .invoke(patch, Attributes.ATTACK_DAMAGE, stack)).floatValue();
-                            float modDmg = ((Number) playerPatchClass
-                                .getMethod("getModifiedBaseDamage", float.class)
-                                .invoke(patch, rawDmg)).floatValue();
+                        try {
+                            float rawDmg = (float) computeEpicFightWeaponAttribute(
+                                player, stack, cap, patch, Attributes.ATTACK_DAMAGE);
+                            float modDmg = (patch != null && getModBaseDmg != null)
+                                ? (float) getModBaseDmg.invoke(patch, rawDmg)
+                                : rawDmg;
                             float enchDmg = EnchantmentHelper.getDamageBonus(stack, MobType.UNDEFINED);
                             String formatted = formatNumber(modDmg + enchDmg);
                             lines.set(i, List.of(new TooltipText.Segment(" " + formatted + " " + adLabel, DARK_GREEN)));
+                        } catch (Throwable failure) {
+                            rethrowVmError(failure);
                         }
                     } else if (endsWithAttributeLabel(stripped, asLabel)) {
-                        if (patch != null) {
-                            float rawSpd = ((Number) playerPatchClass
-                                .getMethod("getWeaponAttribute", Attribute.class, ItemStack.class)
-                                .invoke(patch, Attributes.ATTACK_SPEED, stack)).floatValue();
-                            float modSpd = ((Number) playerPatchClass
-                                .getMethod("getModifiedAttackSpeed", capItemClass, float.class)
-                                .invoke(patch, cap, rawSpd)).floatValue();
+                        try {
+                            float rawSpd = (float) computeEpicFightWeaponAttribute(
+                                player, stack, cap, patch, Attributes.ATTACK_SPEED);
+                            float modSpd = (patch != null && getModAtkSpd != null)
+                                ? (float) getModAtkSpd.invoke(patch, cap, rawSpd)
+                                : rawSpd;
                             String formatted = String.format(Locale.ROOT, " %.2f ", modSpd) + asLabel;
                             lines.set(i, List.of(new TooltipText.Segment(formatted, WHITE)));
+                        } catch (Throwable failure) {
+                            rethrowVmError(failure);
                         }
                         attackSpeedIdx = i;
                         while (attackSpeedIdx + 1 < mainEnd
@@ -2192,6 +2256,68 @@ final class DawnCraft {
     // -------------------------------------------------------------------------
     // Epic Fight reflection helpers
     // -------------------------------------------------------------------------
+
+    private static double computeEpicFightWeaponAttribute(
+        Player player, ItemStack stack, Object cap, Object patch, Attribute attribute
+    ) {
+        net.minecraft.world.entity.ai.attributes.AttributeInstance instance =
+            new net.minecraft.world.entity.ai.attributes.AttributeInstance(attribute, ignored -> { });
+        Collection<AttributeModifier> itemMods = stack.getAttributeModifiers(EquipmentSlot.MAINHAND).get(attribute);
+        double baseVal;
+        if (player != null && player.getAttribute(attribute) != null) {
+            baseVal = player.getAttribute(attribute).getBaseValue();
+        } else {
+            baseVal = attribute.getDefaultValue();
+        }
+        instance.setBaseValue(baseVal);
+
+        // Include player's active non-mainhand-weapon modifiers (armor, curios, effects, passives),
+        // excluding any modifiers from the currently-held main-hand weapon so /showitems never bleeds
+        // the held weapon's stats onto a different shared weapon.
+        if (player != null && player.getAttribute(attribute) != null) {
+            Set<UUID> heldMainHandUuids = new HashSet<>();
+            ItemStack held = player.getMainHandItem();
+            if (!held.isEmpty()) {
+                for (AttributeModifier heldMod : held.getAttributeModifiers(EquipmentSlot.MAINHAND).get(attribute)) {
+                    heldMainHandUuids.add(heldMod.getId());
+                }
+            }
+            for (AttributeModifier mod : player.getAttribute(attribute).getModifiers()) {
+                if (!heldMainHandUuids.contains(mod.getId()) && !itemMods.contains(mod) && !instance.hasModifier(mod)) {
+                    instance.addTransientModifier(mod);
+                }
+            }
+        }
+        for (AttributeModifier mod : itemMods) {
+            if (!instance.hasModifier(mod)) {
+                instance.addTransientModifier(mod);
+            }
+        }
+        if (cap != null && patch != null) {
+            try {
+                ClassLoader cl = DawnCraft.class.getClassLoader();
+                Class<?> capItemClass = Class.forName(
+                    "yesman.epicfight.world.capabilities.item.CapabilityItem", false, cl);
+                Class<?> livingPatchClass = Class.forName(
+                    "yesman.epicfight.world.capabilities.entitypatch.LivingEntityPatch", false, cl);
+                Object capModsObj = capItemClass
+                    .getMethod("getAttributeModifiers", EquipmentSlot.class, livingPatchClass)
+                    .invoke(cap, EquipmentSlot.MAINHAND, patch);
+                if (capModsObj instanceof Multimap<?, ?> capMods) {
+                    for (Map.Entry<?, ?> entry : capMods.entries()) {
+                        if (attribute.equals(entry.getKey())
+                            && entry.getValue() instanceof AttributeModifier mod
+                            && !instance.hasModifier(mod)) {
+                            instance.addTransientModifier(mod);
+                        }
+                    }
+                }
+            } catch (Throwable failure) {
+                rethrowVmError(failure);
+            }
+        }
+        return instance.getValue();
+    }
 
     private static Object epicFightCapability(ItemStack stack) throws Throwable {
         ClassLoader cl = DawnCraft.class.getClassLoader();

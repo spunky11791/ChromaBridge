@@ -723,6 +723,13 @@ public final class ChromaBridgeGameTests {
             helper.fail("DawnCraft PUA glyph or Shift prompt cleanup mismatch");
             return;
         }
+        if (!DawnCraft.ironsTimeFromTicks(40f, 1).equals("2s")
+            || !DawnCraft.ironsTimeFromTicks(500f, 1).equals("25s")
+            || !DawnCraft.ironsTimeFromTicks(30f, 1).equals("1.5s")
+            || !DawnCraft.ironsTimeFromTicks(1800f, 1).equals("1.5m")) {
+            helper.fail("DawnCraft Iron's Spellbooks tick formatting mismatch");
+            return;
+        }
         List<List<com.spunky.chromabridge.TooltipText.Segment>> rawCleaned = DawnCraft.cleanupLines(List.of(
             List.of(new com.spunky.chromabridge.TooltipText.Segment("Netherite Tachi", 0xFFFFFF)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("APOTH_REMOVE_MARKER", 0xFFFFFF)),
