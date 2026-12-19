@@ -187,7 +187,7 @@ public final class ChromaBridgeForge {
     }
 
     private void onServerChat(ServerChatEvent event) {
-        if (event.isCanceled()) {
+        if (event.isCanceled() || FtbTeamsChat.isPlayerChatRedirected(event.getPlayer())) {
             return;
         }
         String chatKey = event.getComponent() instanceof net.minecraft.network.chat.TranslatableComponent tc ? tc.getKey() : null;

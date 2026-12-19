@@ -25,8 +25,8 @@ dependencies {
     implementation "net.fabricmc:fabric-loader:${loader_version}"
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     compileOnly 'com.google.code.findbugs:jsr305:3.0.2'
-    implementation('com.spunky.chromabridge:common:1.0.0') { transitive = false }
-    commonBundle('com.spunky.chromabridge:common:1.0.0') { transitive = false }
+    implementation('com.spunky.chromabridge:common:1.0.1') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:1.0.1') { transitive = false }
     runtimeOnly files(configurations.commonBundle)
 }
 

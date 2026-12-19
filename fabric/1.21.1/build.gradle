@@ -28,8 +28,8 @@ dependencies {
     modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     modCompileOnly 'dev.emi:trinkets:3.10.0'
     modCompileOnly 'com.google.code.findbugs:jsr305:3.0.2'
-    implementation('com.spunky.chromabridge:common:1.0.0') { transitive = false }
-    commonBundle('com.spunky.chromabridge:common:1.0.0') { transitive = false }
+    implementation('com.spunky.chromabridge:common:1.0.1') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:1.0.1') { transitive = false }
     runtimeOnly files(configurations.commonBundle)
 }
 

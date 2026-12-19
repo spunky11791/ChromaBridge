@@ -101,6 +101,9 @@ public final class ChromaBridgeFabric implements ModInitializer {
             }
         });
         ServerMessageEvents.CHAT_MESSAGE.register((message, sender, parameters) -> {
+            if (FtbTeamsChat.isPlayerChatRedirected(sender)) {
+                return;
+            }
             String chatKey = message.decoratedContent().getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc ? tc.getKey() : null;
             if (!com.spunky.chromabridge.PublicChatFilter.isPublicChat(chatKey, message.decoratedContent().getString(), message.signedContent(), runtime.config().ignoredChatPrefixes())) {
                 return;

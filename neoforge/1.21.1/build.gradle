@@ -56,8 +56,8 @@ repositories {
 
 dependencies {
     compileOnly('top.theillusivec4.curios:curios-neoforge:9.6.1+1.21.1:api')
-    compileOnly('com.spunky.chromabridge:common:1.0.0') { transitive = false }
-    commonBundle('com.spunky.chromabridge:common:1.0.0') { transitive = false }
+    compileOnly('com.spunky.chromabridge:common:1.0.1') { transitive = false }
+    commonBundle('com.spunky.chromabridge:common:1.0.1') { transitive = false }
 }
 
 def configurePrivateRelocations = { task ->

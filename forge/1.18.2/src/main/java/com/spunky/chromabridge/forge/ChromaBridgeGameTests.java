@@ -784,4 +784,19 @@ public final class ChromaBridgeGameTests {
         }
         helper.succeed();
     }
+
+    @GameTest(template = "empty")
+    public static void ftbTeamsChatRedirectCheckHandlesNullAndNonPlayerSafely(GameTestHelper helper) {
+        var level = helper.getLevel();
+        var player = new net.minecraft.server.level.ServerPlayer(level.getServer(), level,
+            new com.mojang.authlib.GameProfile(java.util.UUID.randomUUID(), "FtbCheck"));
+        if (FtbTeamsChat.isPlayerChatRedirected(null)
+            || FtbTeamsChat.isPlayerChatRedirected(new Object())
+            || FtbTeamsChat.isPlayerChatRedirected(player)
+            || FtbTeamsChat.isPlayerChatRedirected(player)) {
+            helper.fail("FtbTeamsChat.isPlayerChatRedirected must return false when FTB Teams is absent");
+            return;
+        }
+        helper.succeed();
+    }
 }
