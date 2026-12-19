@@ -401,7 +401,7 @@ final class DeceasedCraft {
         boolean isTaczGun = isTaczGun(stack);
 
         // Mod-specific item descriptions and Shift-expanded details (inserted before attributes)
-        runIsolated("tacz", () -> stage0TaczTooltips(stack, lines));
+        runIsolated("tacz", () -> stage0TaczTooltips(stack, player, lines));
         runIsolated("lrtactical", () -> stage0LrTacticalTooltips(stack, lines));
         runIsolated("spore", () -> insertBeforeAttributes(lines, sporeShiftTooltip(stack)));
         runIsolated("nameless_trinkets", () -> insertBeforeAttributes(lines, namelessTrinketsTooltip(stack)));
@@ -427,12 +427,10 @@ final class DeceasedCraft {
         // Armor Set Bonuses (spacecatasb + dcsharp gun name expansion)
         runIsolated("spacecatasb", () -> stage4ArmorSetBonuses(stack, player, lines));
 
-        // Item Scrapper, Hazardous, and Clean Tooltips / Durability footer
+        // Item Scrapper, Hazardous, and Durability footer (always rendered on damageable items)
         runIsolated("item_scrapper", () -> stage5ItemScrapper(stack, player, lines));
         runIsolated("hazardous", () -> stage5Hazardous(stack, player, lines));
-        if (loaded("clean_tooltips") || loaded("durabilitytooltip")) {
-            runIsolatedAny(() -> stage5DurabilityFooter(stack, lines));
-        }
+        runIsolatedAny(() -> stage5DurabilityFooter(stack, lines));
 
         // Strip markers, Shift/keybind prompts, private-use font glyphs, and duplicate blank lines
         return cleanupLines(lines);
@@ -470,7 +468,7 @@ final class DeceasedCraft {
         }
     }
 
-    private static void stage0TaczTooltips(ItemStack stack, List<List<TooltipText.Segment>> lines) {
+    private static void stage0TaczTooltips(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
         try {
             ClassLoader cl = DeceasedCraft.class.getClassLoader();
             Item item = stack.getItem();
@@ -482,7 +480,7 @@ final class DeceasedCraft {
             }
             Class<?> iAtt = Class.forName("com.tacz.guns.api.item.IAttachment", false, cl);
             if (iAtt.isInstance(item)) {
-                insertBeforeAttributes(lines, buildTaczAttachmentTooltip(stack, iAtt, cl));
+                insertBeforeAttributes(lines, buildTaczAttachmentTooltip(stack, player, iAtt, cl));
                 return;
             }
             Class<?> iAmmoBox = Class.forName("com.tacz.guns.api.item.IAmmoBox", false, cl);
@@ -817,7 +815,7 @@ final class DeceasedCraft {
     }
 
     private static List<List<TooltipText.Segment>> buildTaczAttachmentTooltip(
-        ItemStack stack, Class<?> iAtt, ClassLoader cl
+        ItemStack stack, Player player, Class<?> iAtt, ClassLoader cl
     ) throws Throwable {
         List<List<TooltipText.Segment>> out = new ArrayList<>();
         Item item = stack.getItem();
@@ -835,10 +833,13 @@ final class DeceasedCraft {
         Object pojo = idx.getClass().getMethod("getPojo").invoke(idx);
         Object type = idx.getClass().getMethod("getType").invoke(idx);
 
-        // Slot type line
-        if (type != null && !"NONE".equals(String.valueOf(type))) {
-            String slotLabel = translateKey("tooltip.tacz.attachment." + String.valueOf(type).toLowerCase(Locale.ROOT));
-            out.add(List.of(new TooltipText.Segment(slotLabel, GRAY)));
+        // Built-in attachment marker (matches ClientAttachmentItemTooltip.addText)
+        try {
+            Class<?> oem = Class.forName("com.tacz.guns.util.VirtualOemAttachment", false, cl);
+            if (Boolean.TRUE.equals(oem.getMethod("isBuiltinAttachment", ResourceLocation.class).invoke(null, attId))) {
+                out.add(legacySegments(translateKey("tooltip.tacz.attachment.builtin"), BLUE));
+            }
+        } catch (Throwable ignored) {
         }
 
         // Attachment description tooltip key (from pojo)
@@ -850,6 +851,18 @@ final class DeceasedCraft {
                     if (!row.isBlank()) {
                         out.add(legacySegments(row, GRAY));
                     }
+                }
+            }
+        }
+
+        // Recoil propulsion
+        Object modMapObj = data.getClass().getMethod("getModifier").invoke(data);
+        if (modMapObj instanceof Map<?, ?> modMap) {
+            Object rpProp = modMap.get("recoil_push");
+            if (rpProp != null) {
+                Object rpVal = rpProp.getClass().getMethod("getValue").invoke(rpProp);
+                if (rpVal != null && "com.tacz.guns.resource.pojo.data.gun.GunRecoilPushData".equals(rpVal.getClass().getName())) {
+                    out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.recoil_push"), AQUA)));
                 }
             }
         }
@@ -872,16 +885,6 @@ final class DeceasedCraft {
             }
         }
 
-        // Extended mag level
-        int magLvl = ((Number) data.getClass().getMethod("getExtendedMagLevel").invoke(data)).intValue();
-        if (magLvl == 1) {
-            out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.extended_mag_level_1"), GRAY)));
-        } else if (magLvl == 2) {
-            out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.extended_mag_level_2"), BLUE)));
-        } else if (magLvl >= 3) {
-            out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.extended_mag_level_3"), LIGHT_PURPLE)));
-        }
-
         // Custom laser color
         if (Boolean.TRUE.equals(iAtt.getMethod("hasCustomLaserColor", ItemStack.class).invoke(item, stack))) {
             int color = ((Number) iAtt.getMethod("getLaserColor", ItemStack.class).invoke(item, stack)).intValue() & 0xFFFFFF;
@@ -889,30 +892,35 @@ final class DeceasedCraft {
             out.add(List.of(new TooltipText.Segment(formatLang("tooltip.tacz.attachment.laser.color", hex), color)));
         }
 
-        // Weight
-        float weight = ((Number) data.getClass().getMethod("getWeight").invoke(data)).floatValue();
-        if (weight > 0.0f) {
-            out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.weight.increase"), RED)));
-        } else if (weight < 0.0f) {
-            out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.weight.decrease"), GREEN)));
+        // Extended mag level
+        int magLvl = ((Number) data.getClass().getMethod("getExtendedMagLevel").invoke(data)).intValue();
+        if ("EXTENDED_MAG".equals(String.valueOf(type))) {
+            if (magLvl == 1) {
+                out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.extended_mag_level_1"), GRAY)));
+            } else if (magLvl == 2) {
+                out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.extended_mag_level_2"), BLUE)));
+            } else if (magLvl >= 3) {
+                out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.extended_mag_level_3"), LIGHT_PURPLE)));
+            }
         }
 
-        // AttachmentData modifier components (JsonProperty.getComponents() — 100% server-safe)
-        Object modMapObj = data.getClass().getMethod("getModifier").invoke(data);
+        // AttachmentData modifier components (mirrors dcsharp ClientAttachmentItemTooltipMixin server-safely;
+        // WeightModifier is already in data.getModifier(), so weight is emitted once with no duplicate line)
+        ItemStack refGun = loaded("dcsharp") ? findCompatibleReferenceGun(player, attId, cl) : null;
         if (modMapObj instanceof Map<?, ?> modMap) {
-            for (Object prop : modMap.values()) {
-                if (prop == null) {
-                    continue;
-                }
-                Object compsObj = prop.getClass().getMethod("getComponents").invoke(prop);
-                if (compsObj instanceof List<?> comps) {
-                    for (Object c : comps) {
-                        if (c instanceof Component comp && !comp.getString().isBlank()) {
-                            out.addAll(translateAndSegment(comp, GOLD));
-                        }
-                    }
-                }
+            if (refGun != null) {
+                appendDcsharpAttachmentModifiers(out, refGun, attId, type, data, magLvl, modMap, api, cl);
+            } else {
+                appendPlainTaczAttachmentModifiers(out, modMap);
             }
+        }
+
+        // Shift-expanded compatible guns list (replaces "Press [Shift] to see the support guns")
+        List<String> supportedGuns = collectSupportedTaczGunNames(attId, api, cl);
+        if (!supportedGuns.isEmpty()) {
+            out.add(BLANK_LINE);
+            out.add(List.of(new TooltipText.Segment(translateKey("tooltip.tacz.attachment.yaw.support"), GRAY)));
+            appendWrappedGunList(out, supportedGuns);
         }
 
         // Pack info
@@ -921,6 +929,616 @@ final class DeceasedCraft {
             out.add(List.of(new TooltipText.Segment(packName, DARK_AQUA)));
         }
         return out;
+    }
+
+    private static void appendPlainTaczAttachmentModifiers(
+        List<List<TooltipText.Segment>> out, Map<?, ?> modMap
+    ) throws Throwable {
+        for (Object prop : modMap.values()) {
+            if (prop == null) {
+                continue;
+            }
+            Object compsObj = prop.getClass().getMethod("getComponents").invoke(prop);
+            if (compsObj instanceof List<?> comps) {
+                for (Object c : comps) {
+                    if (c instanceof Component comp && !comp.getString().isBlank()) {
+                        out.addAll(translateAndSegment(comp, GOLD));
+                    }
+                }
+            }
+        }
+    }
+
+    private static ItemStack findCompatibleReferenceGun(Player player, ResourceLocation attId, ClassLoader cl) {
+        if (player == null || attId == null) {
+            return null;
+        }
+        try {
+            Class<?> iGunClass = Class.forName("com.tacz.guns.api.item.IGun", false, cl);
+            Class<?> matcherClass = Class.forName("com.tacz.guns.util.AllowAttachmentTagMatcher", false, cl);
+            Method getGunId = iGunClass.getMethod("getGunId", ItemStack.class);
+            Method match = matcherClass.getMethod("match", ResourceLocation.class, ResourceLocation.class);
+
+            ItemStack main = player.getMainHandItem();
+            if (isCompatibleGunStack(main, attId, iGunClass, getGunId, match)) {
+                return main.copy();
+            }
+            ItemStack off = player.getOffhandItem();
+            if (isCompatibleGunStack(off, attId, iGunClass, getGunId, match)) {
+                return off.copy();
+            }
+            var inv = player.getInventory();
+            if (inv != null) {
+                for (int i = 0; i < inv.items.size(); i++) {
+                    ItemStack candidate = inv.items.get(i);
+                    if (isCompatibleGunStack(candidate, attId, iGunClass, getGunId, match)) {
+                        return candidate.copy();
+                    }
+                }
+            }
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+        }
+        return null;
+    }
+
+    private static boolean isCompatibleGunStack(
+        ItemStack stack, ResourceLocation attId, Class<?> iGunClass, Method getGunId, Method match
+    ) throws Throwable {
+        if (stack == null || stack.isEmpty() || !iGunClass.isInstance(stack.getItem())) {
+            return false;
+        }
+        ResourceLocation gunId = (ResourceLocation) getGunId.invoke(stack.getItem(), stack);
+        return gunId != null && Boolean.TRUE.equals(match.invoke(null, gunId, attId));
+    }
+
+    private static void appendDcsharpAttachmentModifiers(
+        List<List<TooltipText.Segment>> out,
+        ItemStack gunCopy,
+        ResourceLocation attId,
+        Object attType,
+        Object attData,
+        int magLvl,
+        Map<?, ?> modMap,
+        Class<?> api,
+        ClassLoader cl
+    ) {
+        try {
+            Class<?> iGunClass = Class.forName("com.tacz.guns.api.item.IGun", false, cl);
+            Object gunItem = gunCopy.getItem();
+            ResourceLocation gunId = (ResourceLocation) iGunClass.getMethod("getGunId", ItemStack.class)
+                .invoke(gunItem, gunCopy);
+            if (gunId == null) {
+                appendPlainTaczAttachmentModifiers(out, modMap);
+                return;
+            }
+            Optional<?> gunOpt = (Optional<?>) api.getMethod("getCommonGunIndex", ResourceLocation.class)
+                .invoke(null, gunId);
+            if (gunOpt == null || gunOpt.isEmpty()) {
+                appendPlainTaczAttachmentModifiers(out, modMap);
+                return;
+            }
+            Object gunIndex = gunOpt.get();
+            Object gunData = gunIndex.getClass().getMethod("getGunData").invoke(gunIndex);
+
+            // Extended mag ammo capacity & xmag reload delta (matches dcsharp lambda$dcsharp$wrapForEach$0)
+            if ("EXTENDED_MAG".equals(String.valueOf(attType)) && magLvl > 0) {
+                appendDcsharpExtendedMagDeltas(out, gunData, magLvl);
+            }
+
+            // Build clean attachment stack for AttachmentCacheProperty.eval
+            Class<?> builderClass = Class.forName("com.tacz.guns.api.item.builder.AttachmentItemBuilder", false, cl);
+            Object builder = builderClass.getMethod("create").invoke(null);
+            builderClass.getMethod("setId", ResourceLocation.class).invoke(builder, attId);
+            ItemStack cleanAtt = (ItemStack) builderClass.getMethod("build").invoke(builder);
+
+            // Unload existing attachment in this slot so beforeCache reflects the gun without this slot
+            Class<?> attTypeClass = Class.forName("com.tacz.guns.api.item.attachment.AttachmentType", false, cl);
+            ItemStack existing = (ItemStack) iGunClass.getMethod("getAttachment", ItemStack.class, attTypeClass)
+                .invoke(gunItem, gunCopy, attType);
+            if (existing != null && !existing.isEmpty()) {
+                iGunClass.getMethod("unloadAttachment", ItemStack.class, attTypeClass)
+                    .invoke(gunItem, gunCopy, attType);
+            }
+
+            Class<?> cacheClass = Class.forName("com.tacz.guns.resource.modifier.AttachmentCacheProperty", false, cl);
+            Class<?> gunDataClass = Class.forName("com.tacz.guns.resource.pojo.data.gun.GunData", false, cl);
+            Method evalMethod = cacheClass.getMethod("eval", ItemStack.class, gunDataClass);
+
+            Object beforeCache = cacheClass.getConstructor().newInstance();
+            evalMethod.invoke(beforeCache, gunCopy, gunData);
+            Map<String, Double> beforeDeltas = new HashMap<>();
+            Map<String, Double> beforeTotals = new HashMap<>();
+            extractServerSafeDiagramMetrics(gunCopy, iGunClass, gunData, beforeCache, beforeDeltas, beforeTotals, cl);
+
+            iGunClass.getMethod("installAttachment", ItemStack.class, ItemStack.class)
+                .invoke(gunItem, gunCopy, cleanAtt);
+            Object afterCache = cacheClass.getConstructor().newInstance();
+            evalMethod.invoke(afterCache, gunCopy, gunData);
+            Map<String, Double> afterDeltas = new HashMap<>();
+            Map<String, Double> afterTotals = new HashMap<>();
+            extractServerSafeDiagramMetrics(gunCopy, iGunClass, gunData, afterCache, afterDeltas, afterTotals, cl);
+
+            Map<String, String> formattedDeltas = new HashMap<>();
+            for (Map.Entry<String, Double> entry : afterDeltas.entrySet()) {
+                String key = entry.getKey();
+                if (!beforeDeltas.containsKey(key)) {
+                    continue;
+                }
+                double afterDelta = entry.getValue();
+                if (afterDelta == 0.0) {
+                    formattedDeltas.put(key, "");
+                    continue;
+                }
+                double diff = afterDelta - beforeDeltas.get(key);
+                if (diff == 0.0) {
+                    formattedDeltas.put(key, "");
+                    continue;
+                }
+                double denom = afterTotals.getOrDefault(key, 0.0);
+                formattedDeltas.put(key, formatDcsharpAttachmentDelta(key, diff, denom));
+            }
+
+            // Format each JsonProperty component identically to dcsharp lambda$dcsharp$wrapForEach$7
+            for (Object prop : modMap.values()) {
+                if (prop == null) {
+                    continue;
+                }
+                Object compsObj = prop.getClass().getMethod("getComponents").invoke(prop);
+                if (!(compsObj instanceof List<?> comps)) {
+                    continue;
+                }
+                for (Object c : comps) {
+                    if (!(c instanceof Component comp)) {
+                        continue;
+                    }
+                    String transKey = comp.getContents() instanceof net.minecraft.network.chat.contents.TranslatableContents tc
+                        ? tc.getKey() : null;
+                    if (transKey == null) {
+                        if (!comp.getString().isBlank()) {
+                            out.addAll(translateAndSegment(comp, GOLD));
+                        }
+                        continue;
+                    }
+                    String[] parts = transKey.split("\\.");
+                    if (parts.length < 4) {
+                        out.addAll(translateAndSegment(comp, GOLD));
+                        continue;
+                    }
+                    String statKey = "inaccuracy".equals(parts[3]) ? "hipfire_inaccuracy" : parts[3];
+                    String rawText = translateKey(transKey);
+                    if (rawText.equals(transKey)) {
+                        rawText = comp.getString();
+                    }
+                    String label = "hipfire_inaccuracy".equals(statKey)
+                        ? translateKey("gui.tacz.gun_refit.property_diagrams.hipfire_inaccuracy")
+                        : rawText.replace("+", "").replace("-", "").strip();
+                    String[] tokens = rawText.strip().split("\\s+");
+                    String valStr = tokens.length > 0 ? tokens[0] : "";
+                    if (formattedDeltas.containsKey(statKey)) {
+                        valStr = formattedDeltas.get(statKey);
+                    }
+                    if (valStr.isEmpty()) {
+                        continue;
+                    }
+                    TextColor tcColor = comp.getStyle().getColor();
+                    int rgb = tcColor == null ? WHITE : (tcColor.getValue() & 0xFFFFFF);
+                    out.add(List.of(new TooltipText.Segment(label + " " + valStr, rgb)));
+                }
+            }
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+            try {
+                appendPlainTaczAttachmentModifiers(out, modMap);
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    private static void appendDcsharpExtendedMagDeltas(
+        List<List<TooltipText.Segment>> out, Object gunData, int magLvl
+    ) {
+        try {
+            int[] extAmounts = (int[]) gunData.getClass().getMethod("getExtendedMagAmmoAmount").invoke(gunData);
+            if (extAmounts == null || magLvl <= 0 || magLvl > extAmounts.length) {
+                return;
+            }
+            int extAmmo = extAmounts[magLvl - 1];
+            if (extAmmo <= 0) {
+                return;
+            }
+            int baseAmmo = ((Number) gunData.getClass().getMethod("getAmmoAmount").invoke(gunData)).intValue();
+            double delta = extAmmo - baseAmmo;
+            String sign = delta > 0.0 ? "+" : "";
+            int pct = baseAmmo == 0 ? 0 : (int) Math.ceil((delta / baseAmmo) * 100.0);
+            String ammoLine = "Ammo " + sign + ((int) delta) + " (" + sign + pct + "%)";
+            out.add(List.of(new TooltipText.Segment(ammoLine, delta > 0.0 ? GREEN : RED)));
+
+            Object scriptObj = gunData.getClass().getMethod("getScript").invoke(gunData);
+            if (scriptObj != null && "tacz:xmag_reload_logic".equals(scriptObj.toString())) {
+                Object reloadData = gunData.getClass().getMethod("getReloadData").invoke(gunData);
+                Object cooldown = reloadData.getClass().getMethod("getCooldown").invoke(reloadData);
+                double baseReload = ((Number) cooldown.getClass().getMethod("getTacticalTime").invoke(cooldown)).doubleValue();
+                Object paramsObj = gunData.getClass().getMethod("getScriptParam").invoke(gunData);
+                if (paramsObj instanceof Map<?, ?> params) {
+                    Object extReloadObj = params.get("reload_xmag_" + magLvl + "_cooldown");
+                    if (extReloadObj instanceof Number extReloadNum && baseReload > 0.0) {
+                        double rDelta = extReloadNum.doubleValue() - baseReload;
+                        String rSign = rDelta > 0.0 ? "+" : "";
+                        double rRounded = Math.round(rDelta * 100.0) / 100.0;
+                        double rPct = Math.ceil((rDelta / baseReload) * 100.0);
+                        String rLine = "Reload " + rSign + rRounded + "s (" + rSign + rPct + "%)";
+                        out.add(List.of(new TooltipText.Segment(rLine, rDelta > 0.0 ? RED : GREEN)));
+                    }
+                }
+            }
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+        }
+    }
+
+    /**
+     * Computes server-safe attachment diagram metrics mirroring TaCZ's client-only {@code getPropertyDiagramsData}
+     * implementations via {@code AttachmentCacheProperty.getCache(String)} (never calling {@code @OnlyIn(Dist.CLIENT)}).
+     */
+    private static void extractServerSafeDiagramMetrics(
+        ItemStack gunStack,
+        Class<?> iGunClass,
+        Object gunData,
+        Object cache,
+        Map<String, Double> outDeltas,
+        Map<String, Double> outTotals,
+        ClassLoader cl
+    ) throws Throwable {
+        Method getCache = cache.getClass().getMethod("getCache", String.class);
+        Object fireMode = iGunClass.getMethod("getFireMode", ItemStack.class).invoke(gunStack.getItem(), gunStack);
+        Object fireModeAdjust = fireMode != null
+            ? gunData.getClass().getMethod("getFireModeAdjustData", fireMode.getClass()).invoke(gunData, fireMode)
+            : null;
+        Object bulletData = gunData.getClass().getMethod("getBulletData").invoke(gunData);
+        Object extraDamage = bulletData != null ? bulletData.getClass().getMethod("getExtraDamage").invoke(bulletData) : null;
+
+        // 1. ads (%.2f)
+        Object adsObj = getCache.invoke(cache, "ads");
+        if (adsObj instanceof Number n) {
+            double base = ((Number) gunData.getClass().getMethod("getAimTime").invoke(gunData)).doubleValue();
+            double cur = n.doubleValue();
+            recordDiagramMetric(outDeltas, outTotals, "ads", cur, cur - base, 2);
+        }
+
+        // 2. weight (%.2f)
+        Object weightObj = getCache.invoke(cache, "weight_modifier");
+        if (weightObj instanceof Number n) {
+            double base = ((Number) gunData.getClass().getMethod("getWeight").invoke(gunData)).doubleValue();
+            double cur = n.doubleValue();
+            recordDiagramMetric(outDeltas, outTotals, "weight", cur, cur - base, 2);
+        }
+
+        // 3. effective_range (%.1f, clamped at 1024)
+        Object rangeObj = getCache.invoke(cache, "effective_range");
+        if (rangeObj instanceof Number n) {
+            double base = 0.0;
+            if (extraDamage != null) {
+                Object dmgAdj = extraDamage.getClass().getMethod("getDamageAdjust").invoke(extraDamage);
+                if (dmgAdj instanceof List<?> list && !list.isEmpty()) {
+                    base = ((Number) list.get(0).getClass().getMethod("getDistance").invoke(list.get(0))).doubleValue();
+                }
+            }
+            base = Math.min(base, 1024.0);
+            double cur = Math.min(n.doubleValue(), 1024.0);
+            recordDiagramMetric(outDeltas, outTotals, "effective_range", cur, cur - base, 1);
+        }
+
+        // 4. rpm (%d)
+        Object rpmObj = getCache.invoke(cache, "rpm");
+        if (rpmObj instanceof Number n && fireMode != null) {
+            int baseRpm;
+            int curRpm;
+            if ("BURST".equals(String.valueOf(fireMode))) {
+                Object burstData = gunData.getClass().getMethod("getBurstData").invoke(gunData);
+                int bpm = burstData != null
+                    ? Math.max(1, ((Number) burstData.getClass().getMethod("getBpm").invoke(burstData)).intValue())
+                    : n.intValue();
+                baseRpm = bpm;
+                curRpm = bpm;
+            } else {
+                baseRpm = ((Number) gunData.getClass()
+                    .getMethod("getRoundsPerMinute", fireMode.getClass()).invoke(gunData, fireMode)).intValue();
+                curRpm = n.intValue();
+            }
+            recordDiagramMetric(outDeltas, outTotals, "rpm", curRpm, curRpm - baseRpm, 0);
+        }
+
+        // 5. inaccuracy: hipfire_inaccuracy, sneak_inaccuracy, lie_inaccuracy (%.2f) & aim_inaccuracy (%.1f%%)
+        Object inaccObj = getCache.invoke(cache, "inaccuracy");
+        if (inaccObj instanceof Map<?, ?> inaccMap) {
+            Class<?> inaccTypeClass = Class.forName("com.tacz.guns.resource.pojo.data.gun.InaccuracyType", false, cl);
+            Method getGunInacc = gunData.getClass().getMethod("getInaccuracy", inaccTypeClass);
+            float otherAdj = fireModeAdjust != null
+                ? ((Number) fireModeAdjust.getClass().getMethod("getOtherInaccuracy").invoke(fireModeAdjust)).floatValue()
+                : 0.0f;
+            float aimAdj = fireModeAdjust != null
+                ? ((Number) fireModeAdjust.getClass().getMethod("getAimInaccuracy").invoke(fireModeAdjust)).floatValue()
+                : 0.0f;
+
+            String[][] normalTypes = {
+                {"STAND", "hipfire_inaccuracy"},
+                {"SNEAK", "sneak_inaccuracy"},
+                {"LIE", "lie_inaccuracy"}
+            };
+            for (String[] pair : normalTypes) {
+                Object enumVal = resolveEnumConstant(inaccTypeClass, pair[0]);
+                if (enumVal != null && inaccMap.get(enumVal) instanceof Number curNum) {
+                    double base = ((Number) getGunInacc.invoke(gunData, enumVal)).floatValue() + otherAdj;
+                    double cur = curNum.doubleValue();
+                    recordDiagramMetric(outDeltas, outTotals, pair[1], cur, cur - base, 2);
+                }
+            }
+            Object aimEnum = resolveEnumConstant(inaccTypeClass, "AIM");
+            if (aimEnum != null && inaccMap.get(aimEnum) instanceof Number curAimNum) {
+                float rawBase = ((Number) getGunInacc.invoke(gunData, aimEnum)).floatValue() + aimAdj;
+                double baseAcc = Mth.clamp(1.0f - rawBase, 0.0f, 1.0f) * 100.0;
+                double curAcc = Mth.clamp(1.0f - curAimNum.floatValue(), 0.0f, 1.0f) * 100.0;
+                recordDiagramMetric(outDeltas, outTotals, "aim_inaccuracy", curAcc, curAcc - baseAcc, 1);
+            }
+        }
+
+        // 6. damage (%.2f)
+        Object dmgObj = getCache.invoke(cache, "damage");
+        if (dmgObj instanceof List<?> dmgList && !dmgList.isEmpty() && bulletData != null) {
+            float dmgAdj = fireModeAdjust != null
+                ? ((Number) fireModeAdjust.getClass().getMethod("getDamageAmount").invoke(fireModeAdjust)).floatValue()
+                : 0.0f;
+            float rawBase = dmgAdj;
+            if (extraDamage != null) {
+                Object adjListObj = extraDamage.getClass().getMethod("getDamageAdjust").invoke(extraDamage);
+                if (adjListObj instanceof List<?> adjList && !adjList.isEmpty()) {
+                    rawBase += ((Number) adjList.get(0).getClass().getMethod("getDamage").invoke(adjList.get(0))).floatValue();
+                } else {
+                    rawBase += ((Number) bulletData.getClass().getMethod("getDamageAmount").invoke(bulletData)).floatValue();
+                }
+            } else {
+                rawBase += ((Number) bulletData.getClass().getMethod("getDamageAmount").invoke(bulletData)).floatValue();
+            }
+            double base = rawBase * readTaczSyncDouble(cl, "DAMAGE_BASE_MULTIPLIER", 1.0);
+            double cur = ((Number) dmgList.get(0).getClass().getMethod("getDamage").invoke(dmgList.get(0))).doubleValue();
+            recordDiagramMetric(outDeltas, outTotals, "damage", cur, cur - base, 2);
+        }
+
+        // 7. armor_ignore (%.1f%%)
+        Object apObj = getCache.invoke(cache, "armor_ignore");
+        if (apObj instanceof Number n) {
+            float baseAp = extraDamage != null
+                ? ((Number) extraDamage.getClass().getMethod("getArmorIgnore").invoke(extraDamage)).floatValue()
+                : 0.0f;
+            if (fireModeAdjust != null) {
+                baseAp += ((Number) fireModeAdjust.getClass().getMethod("getArmorIgnore").invoke(fireModeAdjust)).floatValue();
+            }
+            double base = baseAp * readTaczSyncDouble(cl, "ARMOR_IGNORE_BASE_MULTIPLIER", 1.0) * 100.0;
+            double cur = n.doubleValue() * 100.0;
+            recordDiagramMetric(outDeltas, outTotals, "armor_ignore", cur, cur - base, 1);
+        }
+
+        // 8. head_shot (%.2f)
+        Object hsObj = getCache.invoke(cache, "head_shot");
+        if (hsObj instanceof Number n) {
+            float baseHs = extraDamage != null
+                ? ((Number) extraDamage.getClass().getMethod("getHeadShotMultiplier").invoke(extraDamage)).floatValue()
+                : 0.0f;
+            if (fireModeAdjust != null) {
+                baseHs += ((Number) fireModeAdjust.getClass().getMethod("getHeadShotMultiplier").invoke(fireModeAdjust)).floatValue();
+            }
+            double base = baseHs * readTaczSyncDouble(cl, "HEAD_SHOT_BASE_MULTIPLIER", 1.0);
+            double cur = n.doubleValue();
+            recordDiagramMetric(outDeltas, outTotals, "head_shot", cur, cur - base, 2);
+        }
+
+        // 9. ammo_speed (%d)
+        Object spdObj = getCache.invoke(cache, "ammo_speed");
+        if (spdObj instanceof Number n && bulletData != null) {
+            double base = ((Number) bulletData.getClass().getMethod("getSpeed").invoke(bulletData)).doubleValue();
+            if (fireModeAdjust != null) {
+                base += ((Number) fireModeAdjust.getClass().getMethod("getSpeed").invoke(fireModeAdjust)).doubleValue();
+            }
+            double cur = n.doubleValue();
+            recordDiagramMetric(outDeltas, outTotals, "ammo_speed", Math.round(cur), Math.round(cur - base), 0);
+        }
+
+        // 10. knockback (%.2f)
+        Object kbObj = getCache.invoke(cache, "knockback");
+        if (kbObj instanceof Number n && bulletData != null) {
+            double base = ((Number) bulletData.getClass().getMethod("getKnockback").invoke(bulletData)).doubleValue();
+            if (fireModeAdjust != null) {
+                base += ((Number) fireModeAdjust.getClass().getMethod("getKnockback").invoke(fireModeAdjust)).doubleValue();
+            }
+            double cur = n.doubleValue();
+            recordDiagramMetric(outDeltas, outTotals, "knockback", cur, cur - base, 2);
+        }
+
+        // 11. pierce (%d)
+        Object pierceObj = getCache.invoke(cache, "pierce");
+        if (pierceObj instanceof Number n && bulletData != null) {
+            int base = ((Number) bulletData.getClass().getMethod("getPierce").invoke(bulletData)).intValue();
+            int cur = n.intValue();
+            recordDiagramMetric(outDeltas, outTotals, "pierce", cur, cur - base, 0);
+        }
+
+        // 12. recoil: pitch & yaw (%.2f)
+        Object recoilObj = getCache.invoke(cache, "recoil");
+        Object gunRecoil = gunData.getClass().getMethod("getRecoil").invoke(gunData);
+        if (recoilObj != null && gunRecoil != null) {
+            Object left = recoilObj.getClass().getMethod("left").invoke(recoilObj);
+            Object right = recoilObj.getClass().getMethod("right").invoke(recoilObj);
+            if (left != null) {
+                Object defLeft = left.getClass().getMethod("getDefaultValue").invoke(left);
+                if (defLeft instanceof Number defNum) {
+                    double basePitch = defNum.doubleValue();
+                    float maxPitch = maxRecoilKeyFrame(gunRecoil.getClass().getMethod("getPitch").invoke(gunRecoil));
+                    double curPitch = ((Number) left.getClass().getMethod("eval", double.class)
+                        .invoke(left, (double) maxPitch)).doubleValue();
+                    recordDiagramMetric(outDeltas, outTotals, "pitch", curPitch, curPitch - basePitch, 2);
+                }
+            }
+            if (right != null) {
+                Object defRight = right.getClass().getMethod("getDefaultValue").invoke(right);
+                if (defRight instanceof Number defNum) {
+                    double baseYaw = defNum.doubleValue();
+                    float maxYaw = maxRecoilKeyFrame(gunRecoil.getClass().getMethod("getYaw").invoke(gunRecoil));
+                    double curYaw = ((Number) right.getClass().getMethod("eval", double.class)
+                        .invoke(right, (double) maxYaw)).doubleValue();
+                    recordDiagramMetric(outDeltas, outTotals, "yaw", curYaw, curYaw - baseYaw, 2);
+                }
+            }
+        }
+    }
+
+    private static float maxRecoilKeyFrame(Object framesObj) throws Throwable {
+        if (!(framesObj instanceof Object[] frames) || frames.length == 0) {
+            return 0.0f;
+        }
+        float[] values = (float[]) frames[0].getClass().getMethod("getValue").invoke(frames[0]);
+        if (values == null || values.length < 2) {
+            return 0.0f;
+        }
+        return Math.max(Math.abs(values[0]), Math.abs(values[1]));
+    }
+
+    private static Object resolveEnumConstant(Class<?> enumClass, String name) {
+        Object[] constants = enumClass.getEnumConstants();
+        if (constants == null) {
+            return null;
+        }
+        for (Object c : constants) {
+            if (name.equals(String.valueOf(c))) {
+                return c;
+            }
+        }
+        return null;
+    }
+
+    private static void recordDiagramMetric(
+        Map<String, Double> outDeltas, Map<String, Double> outTotals, String key, double total, double delta, int decimals
+    ) {
+        outTotals.put(key, roundToDecimals(total, decimals));
+        outDeltas.put(key, roundToDecimals(delta, decimals));
+    }
+
+    private static double roundToDecimals(double value, int decimals) {
+        if (decimals <= 0) {
+            return Math.rint(value);
+        }
+        double scale = Math.pow(10.0, decimals);
+        return Math.round(value * scale) / scale;
+    }
+
+    /** Formats a TaCZ attachment stat delta & percentage identically to {@code dcsharp}'s ClientAttachmentItemTooltipMixin. */
+    static String formatDcsharpAttachmentDelta(String statKey, double diff, double denom) {
+        StringBuilder sb = new StringBuilder();
+        if (diff > 0.0) {
+            sb.append('+');
+        }
+        double rounded = Math.round(diff * 100.0) / 100.0;
+        if (rounded == Math.floor(rounded)) {
+            sb.append((int) rounded);
+        } else {
+            sb.append(rounded);
+        }
+        switch (statKey) {
+            case "weight" -> sb.append("kg");
+            case "ads" -> sb.append('s');
+            case "aim_inaccuracy", "armor_ignore" -> sb.append('%');
+            case "rpm" -> sb.append("rpm");
+            case "effective_range" -> sb.append('m');
+            default -> {
+            }
+        }
+        if (statKey.contains("ammo_speed")) {
+            sb.append("m/s");
+        }
+        if (statKey.contains("time")) {
+            sb.append('s');
+        }
+        String pctStr;
+        if (denom == 0.0) {
+            pctStr = "0";
+        } else {
+            double pct = Math.ceil((diff / denom) * 100.0);
+            String pctNum = pct == Math.floor(pct) ? Integer.toString((int) pct) : Double.toString(pct);
+            pctStr = (diff > 0.0 ? "+" : "") + pctNum;
+        }
+        sb.append(" (").append(pctStr).append("%)");
+        return sb.toString();
+    }
+
+    private static List<String> collectSupportedTaczGunNames(ResourceLocation attId, Class<?> api, ClassLoader cl) {
+        List<String> names = new ArrayList<>();
+        try {
+            Class<?> attBuilderClass = Class.forName("com.tacz.guns.api.item.builder.AttachmentItemBuilder", false, cl);
+            Object attBuilder = attBuilderClass.getMethod("create").invoke(null);
+            attBuilderClass.getMethod("setId", ResourceLocation.class).invoke(attBuilder, attId);
+            ItemStack attStack = (ItemStack) attBuilderClass.getMethod("build").invoke(attBuilder);
+
+            Class<?> gunBuilderClass = Class.forName("com.tacz.guns.api.item.builder.GunItemBuilder", false, cl);
+            Method createGunBuilder = gunBuilderClass.getMethod("create");
+            Method setGunId = gunBuilderClass.getMethod("setId", ResourceLocation.class);
+            Method buildGun = gunBuilderClass.getMethod("build");
+
+            Class<?> iGunClass = Class.forName("com.tacz.guns.api.item.IGun", false, cl);
+            Method allowAttachment = iGunClass.getMethod("allowAttachment", ItemStack.class, ItemStack.class);
+
+            Object allGunsObj = api.getMethod("getAllCommonGunIndex").invoke(null);
+            if (!(allGunsObj instanceof Set<?> allGuns)) {
+                return names;
+            }
+            Set<String> seen = new HashSet<>();
+            for (Object rawEntry : allGuns) {
+                if (!(rawEntry instanceof Map.Entry<?, ?> entry) || !(entry.getKey() instanceof ResourceLocation gunId)) {
+                    continue;
+                }
+                Object gb = createGunBuilder.invoke(null);
+                setGunId.invoke(gb, gunId);
+                ItemStack gunStack = (ItemStack) buildGun.invoke(gb);
+                if (gunStack == null || gunStack.isEmpty() || !iGunClass.isInstance(gunStack.getItem())) {
+                    continue;
+                }
+                if (Boolean.TRUE.equals(allowAttachment.invoke(gunStack.getItem(), gunStack, attStack))) {
+                    String gunName = resolveTaczGunDisplayName(gunId, cl);
+                    if (gunName != null && !gunName.isBlank() && seen.add(gunName.toLowerCase(Locale.ROOT))) {
+                        names.add(gunName);
+                    }
+                }
+            }
+            names.sort(String.CASE_INSENSITIVE_ORDER);
+        } catch (Throwable failure) {
+            rethrowVmError(failure);
+        }
+        return names;
+    }
+
+    private static void appendWrappedGunList(List<List<TooltipText.Segment>> out, List<String> guns) {
+        final int maxCharsPerLine = 56;
+        final int maxLines = 6;
+        StringBuilder current = new StringBuilder(" ");
+        int emittedLines = 0;
+        for (int i = 0; i < guns.size(); i++) {
+            String gun = guns.get(i);
+            String piece = current.length() > 1 ? ", " + gun : gun;
+            if (current.length() > 1 && current.length() + piece.length() > maxCharsPerLine) {
+                out.add(List.of(new TooltipText.Segment(current.toString(), WHITE)));
+                emittedLines++;
+                if (emittedLines >= maxLines - 1 && i < guns.size() - 1) {
+                    int remaining = guns.size() - i;
+                    out.add(List.of(new TooltipText.Segment(" " + gun + " (+" + (remaining - 1) + " more)", WHITE)));
+                    return;
+                }
+                current = new StringBuilder(" ").append(gun);
+            } else {
+                current.append(piece);
+            }
+        }
+        if (current.length() > 1) {
+            out.add(List.of(new TooltipText.Segment(current.toString(), WHITE)));
+        }
     }
 
     private static List<List<TooltipText.Segment>> buildTaczAmmoBoxTooltip(
@@ -1331,7 +1949,18 @@ final class DeceasedCraft {
                 return out;
             }
             Object cfg = trinketBase.getMethod("getConfig").invoke(item);
-            if (cfg != null && !readBooleanFieldOrDefault(cfg, "isEnable", true)) {
+            if (cfg == null) {
+                try {
+                    Class<?> cfgClass = Class.forName(
+                        "com.cozary.nameless_trinkets.config.TrinketConfiguration", false, cl);
+                    Object itemData = cfgClass.getMethod("readConfig", trinketBase).invoke(null, item);
+                    if (itemData != null) {
+                        cfg = itemData.getClass().getMethod("getConfig").invoke(itemData);
+                    }
+                } catch (Throwable ignored) {
+                }
+            }
+            if (cfg != null && !readDeclaredBoolean(cfg, "isEnable", true)) {
                 out.add(List.of(new TooltipText.Segment(translateKey("tooltip.nameless_trinkets.isDisabled"), RED)));
                 return out;
             }
@@ -1340,65 +1969,189 @@ final class DeceasedCraft {
             if (Language.getInstance().has(loreKey)) {
                 out.add(List.of(new TooltipText.Segment(translateKey(loreKey), AQUA)));
             }
-            // Collect numeric stat fields from config in declaration order to populate %1$s placeholders
-            List<Double> statValues = new ArrayList<>();
-            boolean fullFireImmunity = false;
-            if (cfg != null) {
-                for (Field f : cfg.getClass().getDeclaredFields()) {
-                    if (java.lang.reflect.Modifier.isStatic(f.getModifiers())) {
-                        continue;
-                    }
-                    f.setAccessible(true);
-                    Object v = f.get(cfg);
-                    if (v instanceof Number n) {
-                        double d = n.doubleValue();
-                        statValues.add(d);
-                        if ("fireDamageReductionPercentage".equals(f.getName()) && d >= 100.0) {
-                            fullFireImmunity = true;
-                        }
-                    }
-                }
-            }
-            int statCursor = 0;
-            for (int i = 1; i <= 5; i++) {
-                if ("blaze_nucleus".equals(path)) {
-                    if (i == 1 && !fullFireImmunity) {
-                        continue;
-                    }
-                    if (i == 2 && fullFireImmunity) {
-                        continue;
-                    }
-                }
-                String key = "tooltip.nameless_trinkets." + path + "_" + i;
-                if (!Language.getInstance().has(key)) {
-                    continue;
-                }
-                String template = Language.getInstance().getOrDefault(key);
-                String rendered;
-                if (template.contains("%")) {
-                    double val = statCursor < statValues.size() ? statValues.get(statCursor++) : 0.0;
-                    String arg;
-                    if (template.toLowerCase(Locale.ROOT).contains("minute")) {
-                        arg = formatNumber(val / 1200.0);
-                    } else if (template.toLowerCase(Locale.ROOT).contains("reduction")
-                        || template.toLowerCase(Locale.ROOT).contains("chance")
-                        || template.toLowerCase(Locale.ROOT).contains("hp")) {
-                        arg = formatNumber(val) + "%";
-                    } else {
-                        arg = formatNumber(val);
-                    }
-                    rendered = Component.translatable(key, arg).getString();
-                } else {
-                    rendered = template;
-                }
-                if (!rendered.isBlank()) {
-                    out.add(List.of(new TooltipText.Segment(rendered, GOLD)));
-                }
-            }
+            appendNamelessTrinketDetails(path, cfg, out);
         } catch (Throwable failure) {
             rethrowVmError(failure);
         }
         return out;
+    }
+
+    private static void appendNamelessTrinketDetails(
+        String path, Object cfg, List<List<TooltipText.Segment>> out
+    ) {
+        String prefix = "tooltip.nameless_trinkets." + path + "_";
+        switch (path) {
+            case "amphibious_hands" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "miningUnderwaterSpeedPercentage")) + "%");
+            case "blaze_nucleus" -> {
+                double fireRed = readDeclaredDouble(cfg, "fireDamageReductionPercentage");
+                if (fireRed == 100.0) {
+                    addNtLine(out, prefix + "1");
+                } else {
+                    addNtLine(out, prefix + "2", formatNumber(fireRed) + "%");
+                }
+                addNtLine(out, prefix + "3");
+            }
+            case "broken_ankh" -> addNtLine(out, prefix + "1",
+                Integer.toString(readDeclaredInt(cfg, "cooldown") / 60 / 20));
+            case "broken_magnet", "experience_magnet", "super_magnet", "what_magnet" ->
+                addNtLine(out, prefix + "1", formatNumber(readDeclaredDouble(cfg, "range")));
+            case "callus" -> {
+                addNtLine(out, prefix + "1");
+                addNtLine(out, prefix + "2",
+                    formatNumber(readDeclaredDouble(cfg, "fallDamageReductionPercentage")) + "%");
+                addNtLine(out, prefix + "3",
+                    formatNumber(readDeclaredDouble(cfg, "generalDamageReductionPercentage")) + "%");
+            }
+            case "cracked_crown" -> {
+                double avg = (readDeclaredDouble(cfg, "percentageExtraArmor")
+                    + readDeclaredDouble(cfg, "percentageExtraArmorToughness")
+                    + readDeclaredDouble(cfg, "percentageExtraAttack")
+                    + readDeclaredDouble(cfg, "percentageExtraAttackKnockback")
+                    + readDeclaredDouble(cfg, "percentageExtraAttackSpeed")
+                    + readDeclaredDouble(cfg, "percentageExtraKnockbackResistance")) / 6.0;
+                addNtLine(out, prefix + (avg == 50.0 ? "1" : "2"));
+            }
+            case "dragons_eye" -> addNtLine(out, prefix + "1", formatNumber(readDeclaredDouble(cfg, "radius")));
+            case "electric_paddle" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "boatSpeedMultiplierPercentage")) + "%");
+            case "explosion_proof_jacket" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "blastDamagePercentageReduction")) + "%");
+                addNtLine(out, prefix + "2");
+            }
+            case "fate_emerald" -> {
+                addNtLine(out, prefix + "1");
+                addNtLine(out, prefix + "2",
+                    String.format(Locale.ROOT, "%.2f", readDeclaredDouble(cfg, "secondsToUnequip") / 20.0));
+                addNtLine(out, prefix + "3",
+                    String.format(Locale.ROOT, "%.2f", readDeclaredDouble(cfg, "hungerPerSecond")));
+            }
+            case "four_leaf_clover" -> addNtLine(out, prefix + "1",
+                Integer.toString(readDeclaredInt(cfg, "extraLoots")));
+            case "fractured_nullstone" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "magicDamageReductionPercentage")) + "%");
+            case "ghast_eye" -> {
+                addNtLine(out, prefix + "1",
+                    String.format(Locale.ROOT, "%.1f", readDeclaredDouble(cfg, "extraHearts") / 2.0));
+                addNtLine(out, prefix + "2");
+                addNtLine(out, prefix + "3");
+            }
+            case "gods_crown" -> {
+                double avg = (readDeclaredDouble(cfg, "percentageExtraAttack")
+                    + readDeclaredDouble(cfg, "percentageExtraAttackKnockback")
+                    + readDeclaredDouble(cfg, "percentageExtraAttackSpeed")
+                    + readDeclaredDouble(cfg, "percentageExtraMaxHealth")
+                    + readDeclaredDouble(cfg, "percentageExtraSpeed")) / 5.0;
+                addNtLine(out, prefix + (avg == 120.0 ? "1" : "2"));
+            }
+            case "ice_cube" -> {
+                addNtLine(out, prefix + "1",
+                    Integer.toString(readDeclaredInt(cfg, "slownessLevel") + 1),
+                    Integer.toString(readDeclaredInt(cfg, "slownessTime") / 20));
+                addNtLine(out, prefix + "2");
+            }
+            case "light_gloves" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "miningSpeedPercentage")) + "%");
+            case "lucky_rock" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "percentageOfObtaining")) + "%");
+            case "miners_soul" -> addNtLine(out, prefix + "1",
+                Integer.toString(readDeclaredInt(cfg, "extraLootingLevel")));
+            case "missing_page" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "activationPercentage")) + "%",
+                    formatNumber(readDeclaredDouble(cfg, "radiusInBlocks")));
+                addNtLine(out, prefix + "2",
+                    formatNumber(readDeclaredDouble(cfg, "percentageOfDamage")) + "%");
+            }
+            case "moon_stone" -> {
+                double pct = readDeclaredDouble(cfg, "gravityValue") * 100.0 / 0.08;
+                addNtLine(out, prefix + "1", String.format(Locale.ROOT, "%.1f%%", pct));
+                addNtLine(out, prefix + "2");
+            }
+            case "puffer_fish_liver" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "chanceToApplyPoison")) + "%",
+                    Integer.toString(readDeclaredInt(cfg, "poisonLevel") + 1),
+                    Integer.toString(readDeclaredInt(cfg, "poisonTime") / 20));
+                addNtLine(out, prefix + "2");
+            }
+            case "rage_mind" -> {
+                addNtLine(out, prefix + "1");
+                addNtLine(out, prefix + "2",
+                    formatNumber(readDeclaredDouble(cfg, "damageMultiplierPercentage")) + "%");
+            }
+            case "reverse_card" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "chanceToActivate")) + "%");
+            case "scarab_amulet" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "speedMultiplierPercentage")) + "%");
+                addNtLine(out, prefix + "2");
+                addNtLine(out, prefix + "3");
+            }
+            case "sleeping_pills" -> {
+                addNtLine(out, prefix + "1", formatNumber(readDeclaredDouble(cfg, "phantomRange")));
+                addNtLine(out, prefix + "2");
+                addNtLine(out, prefix + "3");
+                addNtLine(out, prefix + "4");
+            }
+            case "speed_force" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "speedMultiplierPercentage")) + "%");
+                addNtLine(out, prefix + "2");
+            }
+            case "tear_of_the_sea" -> addNtLine(out, prefix + "1",
+                formatNumber(readDeclaredDouble(cfg, "swimSpeedMultiplierPercentage")) + "%");
+            case "tick" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "entityDamagePercentage")) + "%");
+                addNtLine(out, prefix + "2");
+                addNtLine(out, prefix + "3");
+                addNtLine(out, prefix + "4");
+            }
+            case "true_heart_of_the_sea" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "swimSpeedMultiplierPercentage")) + "%");
+                addNtLine(out, prefix + "2");
+                addNtLine(out, prefix + "3");
+                addNtLine(out, prefix + "4",
+                    formatNumber(readDeclaredDouble(cfg, "miningUnderwaterSpeedPercentage")) + "%");
+            }
+            case "vampire_blood" -> {
+                addNtLine(out, prefix + "1",
+                    formatNumber(readDeclaredDouble(cfg, "damageMultiplierPercentage")) + "%");
+                addNtLine(out, prefix + "2",
+                    formatNumber(readDeclaredDouble(cfg, "healingPercentage")) + "%");
+                addNtLine(out, prefix + "3");
+            }
+            case "wooden_stick" -> {
+                addNtLine(out, prefix + "1");
+                addNtLine(out, prefix + "2", formatNumber(readDeclaredDouble(cfg, "cooldown") / 20.0));
+            }
+            default -> {
+                for (int i = 1; i <= 5; i++) {
+                    String key = prefix + i;
+                    if (Language.getInstance().has(key)) {
+                        String template = Language.getInstance().getOrDefault(key);
+                        if (!template.contains("%") && !template.isBlank()) {
+                            out.add(List.of(new TooltipText.Segment(template, GOLD)));
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private static void addNtLine(List<List<TooltipText.Segment>> out, String key, Object... args) {
+        if (!Language.getInstance().has(key)) {
+            return;
+        }
+        String rendered = args.length == 0
+            ? translateKey(key)
+            : Component.translatable(key, args).getString();
+        if (!rendered.isBlank()) {
+            out.add(List.of(new TooltipText.Segment(rendered, GOLD)));
+        }
     }
 
     private static List<List<TooltipText.Segment>> protectionPixelPlatesTooltip(ItemStack stack) {
@@ -2540,15 +3293,19 @@ final class DeceasedCraft {
     }
 
     private static void stage5DurabilityFooter(ItemStack stack, List<List<TooltipText.Segment>> lines) {
-        if (!stack.isDamageableItem() || stack.getMaxDamage() <= 0) {
+        if (stack == null || stack.isEmpty() || !stack.isDamageableItem() || stack.getMaxDamage() <= 0) {
             return;
         }
         ResourceLocation id = BuiltInRegistries.ITEM.getKey(stack.getItem());
         if (id != null && ("tconstruct".equals(id.getNamespace()) || "supplementaries".equals(id.getNamespace()))) {
             return;
         }
-        if (hasLineStartingWithIgnoreCase(lines, "Durability:")) {
-            return;
+        String label = durabilityLabel().toLowerCase(Locale.ROOT);
+        for (int i = 1; i < lines.size(); i++) {
+            String low = linePlain(lines.get(i)).strip().toLowerCase(Locale.ROOT);
+            if (low.startsWith("durability:") || low.startsWith(label)) {
+                lines.remove(i--);
+            }
         }
         int max = stack.getMaxDamage();
         int rem = Math.max(0, max - stack.getDamageValue());
@@ -2556,13 +3313,17 @@ final class DeceasedCraft {
         lines.add(formatDurabilityLine(rem, max));
     }
 
+    private static String durabilityLabel() {
+        return Language.getInstance().has("item.clean_tooltips.durability")
+            ? translateKey("item.clean_tooltips.durability")
+            : "Durability:";
+    }
+
     static List<TooltipText.Segment> formatDurabilityLine(int remaining, int max) {
         int rem = Math.max(0, Math.min(remaining, max));
         double ratio = max > 0 ? (double) rem / (double) max : 0.0;
         int valColor = ratio > 0.5 ? GREEN : (ratio > 0.1 ? YELLOW : RED);
-        String label = Language.getInstance().has("item.clean_tooltips.durability")
-            ? translateKey("item.clean_tooltips.durability")
-            : "Durability:";
+        String label = durabilityLabel();
         if (rem == max) {
             return List.of(
                 new TooltipText.Segment(label + " ", GRAY),
@@ -2625,6 +3386,7 @@ final class DeceasedCraft {
             || low.contains("hold shift to view")
             || low.contains("hold [shift] to view")
             || low.contains("press shift to show")
+            || low.equals("press [shift] to see the support guns")
             || low.startsWith("- deposit ammo:")
             || low.startsWith("- remove ammo:")
             || low.equals("[-]")
@@ -3138,9 +3900,23 @@ final class DeceasedCraft {
             return primary;
         }
         List<List<TooltipText.Segment>> result = new ArrayList<>(primary);
+        // Preserve trailing Durability: footer at the very bottom of the tooltip
+        List<TooltipText.Segment> durabilityFooter = null;
+        boolean hadBlankBeforeDurability = false;
+        if (result.size() > 1) {
+            String lastLow = linePlain(result.get(result.size() - 1)).strip().toLowerCase(Locale.ROOT);
+            String labelLow = durabilityLabel().toLowerCase(Locale.ROOT);
+            if (lastLow.startsWith("durability:") || lastLow.startsWith(labelLow)) {
+                durabilityFooter = result.remove(result.size() - 1);
+                if (result.size() > 1 && isBlankLine(result.get(result.size() - 1))) {
+                    result.remove(result.size() - 1);
+                    hadBlankBeforeDurability = true;
+                }
+            }
+        }
         Set<String> seen = new HashSet<>();
         int chars = 0;
-        for (List<TooltipText.Segment> line : primary) {
+        for (List<TooltipText.Segment> line : result) {
             String plain = linePlain(line);
             chars += plain.length();
             String norm = plain.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9]", "");
@@ -3148,6 +3924,8 @@ final class DeceasedCraft {
                 seen.add(norm);
             }
         }
+        int footerLines = durabilityFooter == null ? 0 : (hadBlankBeforeDurability ? 2 : 1);
+        int footerChars = durabilityFooter == null ? 0 : linePlain(durabilityFooter).length();
         for (List<TooltipText.Segment> line : deep) {
             String plain = linePlain(line);
             if (plain.isBlank()) {
@@ -3157,12 +3935,18 @@ final class DeceasedCraft {
             if (norm.isEmpty() || !seen.add(norm)) {
                 continue;
             }
-            if (result.size() >= com.spunky.chromabridge.TooltipMerge.MAX_LINES
-                || chars + plain.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS) {
+            if (result.size() + footerLines >= com.spunky.chromabridge.TooltipMerge.MAX_LINES
+                || chars + footerChars + plain.length() > com.spunky.chromabridge.TooltipMerge.MAX_CHARS) {
                 break;
             }
             result.add(line);
             chars += plain.length();
+        }
+        if (durabilityFooter != null) {
+            if (hadBlankBeforeDurability) {
+                result.add(BLANK_LINE);
+            }
+            result.add(durabilityFooter);
         }
         return List.copyOf(result);
     }
@@ -3268,6 +4052,56 @@ final class DeceasedCraft {
             return f.getBoolean(obj);
         } catch (Throwable ignored) {
             return fallback;
+        }
+    }
+
+    private static Field findField(Class<?> type, String name) {
+        for (Class<?> cur = type; cur != null && cur != Object.class; cur = cur.getSuperclass()) {
+            try {
+                Field f = cur.getDeclaredField(name);
+                f.setAccessible(true);
+                return f;
+            } catch (NoSuchFieldException ignored) {
+            }
+        }
+        return null;
+    }
+
+    private static boolean readDeclaredBoolean(Object obj, String field, boolean fallback) {
+        if (obj == null) {
+            return fallback;
+        }
+        try {
+            Field f = findField(obj.getClass(), field);
+            return f != null ? f.getBoolean(obj) : fallback;
+        } catch (Throwable ignored) {
+            return fallback;
+        }
+    }
+
+    private static double readDeclaredDouble(Object obj, String field) {
+        if (obj == null) {
+            return 0.0;
+        }
+        try {
+            Field f = findField(obj.getClass(), field);
+            Object v = f != null ? f.get(obj) : null;
+            return v instanceof Number n ? n.doubleValue() : 0.0;
+        } catch (Throwable ignored) {
+            return 0.0;
+        }
+    }
+
+    private static int readDeclaredInt(Object obj, String field) {
+        if (obj == null) {
+            return 0;
+        }
+        try {
+            Field f = findField(obj.getClass(), field);
+            Object v = f != null ? f.get(obj) : null;
+            return v instanceof Number n ? n.intValue() : 0;
+        } catch (Throwable ignored) {
+            return 0;
         }
     }
 

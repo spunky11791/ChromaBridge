@@ -278,6 +278,7 @@ public final class ChromaBridgeGameTests {
             List.of(new com.spunky.chromabridge.TooltipText.Segment("Hold SHIFT+CTRL for more details", 0xAAAAAA)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("- Deposit Ammo: Pick up the box", 0xAAAAAA)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("- Remove Ammo: Pick up the box", 0xAAAAAA)),
+            List.of(new com.spunky.chromabridge.TooltipText.Segment("Press [Shift] to see the support guns", 0xAAAAAA)),
             List.of(new com.spunky.chromabridge.TooltipText.Segment("\uE001 Damage: 12", 0x55FFFF)),
             List.of(),
             List.of(),
@@ -288,6 +289,14 @@ public final class ChromaBridgeGameTests {
         String cleanedText = com.spunky.chromabridge.TooltipText.plain(cleaned);
         if (cleaned.size() != 2 || !cleanedText.equals("AKM\nDamage: 12")) {
             helper.fail("DeceasedCraft cleanupLines did not strip markers/prompts/PUA/blanks cleanly: " + cleanedText);
+            return;
+        }
+        if (!DeceasedCraft.formatDcsharpAttachmentDelta("ads", 0.06, 0.16).equals("+0.06s (+38%)")
+            || !DeceasedCraft.formatDcsharpAttachmentDelta("effective_range", 5.3, 21.3).equals("+5.3m (+25%)")
+            || !DeceasedCraft.formatDcsharpAttachmentDelta("weight", 0.25, 3.7).equals("+0.25kg (+7%)")
+            || !DeceasedCraft.formatDcsharpAttachmentDelta("hipfire_inaccuracy", 0.32, 3.2).equals("+0.32 (+10%)")
+            || !DeceasedCraft.formatDcsharpAttachmentDelta("rpm", -80.0, 720.0).equals("-80rpm (-11%)")) {
+            helper.fail("DeceasedCraft formatDcsharpAttachmentDelta mismatch");
             return;
         }
         if (!DeceasedCraft.cleanArmorSetTitle("Spec Ops Title").equals("Spec Ops")
@@ -306,6 +315,18 @@ public final class ChromaBridgeGameTests {
             || durMid.get(1).rgb() != 0xFFFF55
             || durLow.get(1).rgb() != 0xFF5555) {
             helper.fail("DeceasedCraft formatDurabilityLine mismatch");
+            return;
+        }
+        List<List<com.spunky.chromabridge.TooltipText.Segment>> withDeep = DeceasedCraft.appendUniqueDeepData(
+            List.of(
+                List.of(new com.spunky.chromabridge.TooltipText.Segment("Iron Pickaxe", 0xFFFFFF)),
+                List.of(),
+                durFull),
+            List.of(List.of(new com.spunky.chromabridge.TooltipText.Segment("Custom Tag: 1", 0xAAAAAA))));
+        if (withDeep.size() != 4
+            || !com.spunky.chromabridge.TooltipText.plain(List.of(withDeep.get(1))).equals("Custom Tag: 1")
+            || !com.spunky.chromabridge.TooltipText.plain(List.of(withDeep.get(3))).equals("Durability: 384")) {
+            helper.fail("DeceasedCraft appendUniqueDeepData did not keep Durability footer at the bottom");
             return;
         }
         String strippedJson = DeceasedCraft.stripJsonComments(
