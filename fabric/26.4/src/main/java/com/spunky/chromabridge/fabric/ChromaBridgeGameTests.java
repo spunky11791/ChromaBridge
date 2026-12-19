@@ -64,7 +64,7 @@ public final class ChromaBridgeGameTests {
         MutableComponent nested = Component.literal("");
         nested.append(Component.literal("x")).append(linked(new ItemStack(Items.DIAMOND)));
         Component chat = Component.translatable("chat.type.text",
-            Component.literal("<Mythic Spunky11791 the Blessed>"), nested);
+            Component.literal("<Mythic Alex the Blessed>"), nested);
         List<ItemCard> cards = NativeChat.cards(chat, "[Diamond]", player);
         if (cards.size() != 1 || !cards.get(0).title().equals("Diamond")
             || !cards.get(0).itemId().equals("minecraft:diamond") || cards.get(0).ansiDetails().isBlank()) {
@@ -93,7 +93,7 @@ public final class ChromaBridgeGameTests {
         ItemStack slotItem = new ItemStack(Items.DIAMOND);
         slotItem.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Vaulterite Shatterer"));
         player.getInventory().setItem(5, slotItem);
-        Component chat = Component.literal("<Mythic Spunky11791 the Blessed> [Vaulterite Shatterer]");
+        Component chat = Component.literal("<Mythic Alex the Blessed> [Vaulterite Shatterer]");
         List<ItemCard> slotOnly = NativeChat.cards(chat, "[Vaulterite Shatterer]", player);
         ItemStack held = new ItemStack(Items.GOLD_INGOT);
         held.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Vaulterite Shatterer"));
@@ -169,8 +169,8 @@ public final class ChromaBridgeGameTests {
         gear.set(net.minecraft.core.component.DataComponents.CUSTOM_NAME, Component.literal("Vaulterite Shatterer"));
         Component linkedItem = gear.getDisplayName();
         Component quark = Component.translatable("chat.type.text",
-            Component.literal("<Mythic Spunky11791 the Blessed>"), linkedItem);
-        MutableComponent reshaped = Component.literal("<Mythic Spunky11791 the Blessed>");
+            Component.literal("<Mythic Alex the Blessed>"), linkedItem);
+        MutableComponent reshaped = Component.literal("<Mythic Alex the Blessed>");
         reshaped.append(Component.literal("\n")).append(linkedItem);
         for (Component chat : List.of(quark, reshaped)) {
             List<ItemCard> cards = NativeChat.cards(chat, linkedItem.getString(), player);

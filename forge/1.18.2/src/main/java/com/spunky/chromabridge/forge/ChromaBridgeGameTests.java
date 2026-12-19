@@ -127,7 +127,7 @@ public final class ChromaBridgeGameTests {
         MutableComponent nested = new TextComponent("");
         nested.append(new TextComponent("x")).append(linked(new ItemStack(Items.DIAMOND)));
         MutableComponent chat = new TranslatableComponent("chat.type.text",
-            new TextComponent("<Mythic Spunky11791 the Blessed>"), nested);
+            new TextComponent("<Mythic Alex the Blessed>"), nested);
         List<ItemCard> cards = NativeChat.cards(chat, "[Diamond]", player);
         if (cards.size() != 1 || !cards.get(0).title().equals("Diamond")
             || !cards.get(0).itemId().equals("minecraft:diamond") || cards.get(0).ansiDetails().isBlank()) {
@@ -156,7 +156,7 @@ public final class ChromaBridgeGameTests {
         ItemStack slotItem = new ItemStack(Items.DIAMOND);
         slotItem.setHoverName(new TextComponent("Vaulterite Shatterer"));
         player.getInventory().items.set(5, slotItem);
-        MutableComponent chat = new TextComponent("<Mythic Spunky11791 the Blessed> [Vaulterite Shatterer]");
+        MutableComponent chat = new TextComponent("<Mythic Alex the Blessed> [Vaulterite Shatterer]");
         List<ItemCard> slotOnly = NativeChat.cards(chat, "[Vaulterite Shatterer]", player);
         ItemStack held = new ItemStack(Items.GOLD_INGOT);
         held.setHoverName(new TextComponent("Vaulterite Shatterer"));
@@ -208,8 +208,8 @@ public final class ChromaBridgeGameTests {
         gear.getOrCreateTag().putInt("level", 50);
         Component linkedItem = gear.getDisplayName();
         Component quark = new TranslatableComponent("chat.type.text",
-            new TextComponent("<Mythic Spunky11791 the Blessed>"), linkedItem);
-        MutableComponent reshaped = new TextComponent("<Mythic Spunky11791 the Blessed>");
+            new TextComponent("<Mythic Alex the Blessed>"), linkedItem);
+        MutableComponent reshaped = new TextComponent("<Mythic Alex the Blessed>");
         reshaped.append(new TextComponent("\n")).append(linkedItem);
         for (Component chat : List.of(quark, reshaped)) {
             List<ItemCard> cards = NativeChat.cards(chat, linkedItem.getString(), player);

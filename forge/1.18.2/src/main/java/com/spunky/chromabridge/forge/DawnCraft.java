@@ -49,8 +49,8 @@ import net.minecraft.world.item.enchantment.Enchantments;
 import net.minecraftforge.fml.ModList;
 
 /**
- * Isolated, dedicated-server-safe tooltip, Shift-expanded lore, and rarity pipeline for DawnCraft (Forge 1.18.2).
- * Strictly inactive whenever {@code the_vault} is loaded and only invoked for non-Vault items.
+ * Server-safe tooltip, Shift-expanded lore, and rarity extractors for DawnCraft (Forge 1.18.2).
+ * Inactive whenever {@code the_vault} is loaded and only runs for non-Vault items.
  */
 final class DawnCraft {
     record RarityResult(String name, int rgb) { }
@@ -88,8 +88,8 @@ final class DawnCraft {
     }
 
     /**
-     * Returns true only when DawnCraft-ecosystem mods are present and Vault Hunters ({@code the_vault}) is absent,
-     * guaranteeing Vault Hunters 3 stays 100% untouched even on non-Vault items.
+     * Returns true only when DawnCraft mods are loaded and Vault Hunters ({@code the_vault}) is absent,
+     * keeping Vault Hunters 3 behavior unchanged even on non-Vault items.
      */
     static boolean isActive() {
         if (loaded("the_vault")) {
@@ -134,8 +134,8 @@ final class DawnCraft {
     }
 
     /**
-     * Reconstructs the exact in-game DawnCraft tooltip (including Shift-expanded sections) in-place on a dedicated
-     * server, preserving Line 0's hover-name styling and omitting non-in-game artifacts.
+     * Reconstructs DawnCraft tooltips (including Shift-expanded sections) in-place on a dedicated server,
+     * preserving Line 0's hover-name styling and omitting client-only UI prompts.
      */
     static List<List<TooltipText.Segment>> applyClientTooltipPipeline(
         ItemStack stack,

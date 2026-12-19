@@ -142,10 +142,10 @@ final class CommonCoreTest {
     @Test
     void resolvesOnlyCachedDiscordUsersAndBlocksRoleNameCollisions() {
         SafeMentionResolver.Result result = SafeMentionResolver.resolve(
-            "@Emangi @popestar @helpers @everyone <@123456789012345>",
+            "@Alice @bob @helpers @everyone <@123456789012345>",
             List.of(
-                new SafeMentionResolver.Member("100001", List.of("Emangi", "emangi_global", "Emangi#0001")),
-                new SafeMentionResolver.Member("100002", List.of("Popestar", "Pope Star", "pope_user")),
+                new SafeMentionResolver.Member("100001", List.of("Alice", "alice_global", "Alice#0001")),
+                new SafeMentionResolver.Member("100002", List.of("Bob", "Bob Smith", "bob_user")),
                 new SafeMentionResolver.Member("100003", List.of("helpers"))),
             List.of("helpers"));
 
@@ -336,14 +336,14 @@ final class CommonCoreTest {
 
     @Test
     void playerChatNameFormattingPreservesUnicodeAndEscapesAngleBrackets() {
-        assertEquals("`[★ Omega Player of Doom]` nooooo pope!",
-            DiscordRelay.formatPlayerChat("★ Omega Player of Doom", "nooooo pope!", true));
-        assertEquals("`[⛨ Mythic <Spunky> Blessed]` hello",
-            DiscordRelay.formatPlayerChat("⛨ Mythic <Spunky> Blessed", "hello", true));
+        assertEquals("`[★ Omega Player of Doom]` watch out!",
+            DiscordRelay.formatPlayerChat("★ Omega Player of Doom", "watch out!", true));
+        assertEquals("`[⛨ Mythic <Alex> Blessed]` hello",
+            DiscordRelay.formatPlayerChat("⛨ Mythic <Alex> Blessed", "hello", true));
         assertEquals("``[A ` player]`` hello",
             DiscordRelay.formatPlayerChat("A ` player", "hello", true));
-        assertEquals("⛨ Mythic Spunky11791 the Blessed: hello",
-            DiscordRelay.formatPlayerChat("⛨ Mythic Spunky11791 the Blessed", "hello", false));
+        assertEquals("⛨ Mythic Alex the Blessed: hello",
+            DiscordRelay.formatPlayerChat("⛨ Mythic Alex the Blessed", "hello", false));
     }
 
     @Test
@@ -422,14 +422,14 @@ final class CommonCoreTest {
 
     @Test
     void lifecycleAndStatusEmbedsUseRequestedTextAndColors() {
-        var joined = DiscordRelay.buildPlayerEventEmbed("Spunky11791", "join",
+        var joined = DiscordRelay.buildPlayerEventEmbed("Alex", "join",
             "https://example.test/head.png", "ignored", 0x57F287);
-        var left = DiscordRelay.buildPlayerEventEmbed("Spunky11791", "leave",
+        var left = DiscordRelay.buildPlayerEventEmbed("Alex", "leave",
             "https://example.test/head.png", "ignored", 0xED4245);
         var online = DiscordRelay.buildStatusEmbed(List.of("Ada", "Grace"), 12, true);
         var emptyOnline = DiscordRelay.buildStatusEmbed(List.of(), 12, true);
         var offline = DiscordRelay.buildStatusEmbed(List.of("Ada"), 12, false);
-        var item = DiscordRelay.buildItemEmbed("Spunky11791", "https://example.test/head.png",
+        var item = DiscordRelay.buildItemEmbed("Alex", "https://example.test/head.png",
             new ItemCard("Vaulterite Shatterer", "vault:vaulterite_shatterer", 1,
                 "Unique", 0xFF55FF, List.of("Mining Speed: 9"), "full details"));
         var itemWithFooter = DiscordRelay.buildItemEmbed("Ada", null,
@@ -447,12 +447,12 @@ final class CommonCoreTest {
         var onlineDescription = java.util.Objects.requireNonNull(online.getDescription());
         var offlineColor = java.util.Objects.requireNonNull(offline.getColor());
 
-        assertEquals("Spunky11791 joined the game", joinedAuthor.getName());
+        assertEquals("Alex joined the game", joinedAuthor.getName());
         assertEquals("https://example.test/head.png", joinedAuthor.getIconUrl());
         assertEquals(0x57F287, joinedColor.getRGB() & 0xFFFFFF);
         assertNull(joined.getTitle());
         assertNull(joined.getDescription());
-        assertEquals("Spunky11791 left the game", leftAuthor.getName());
+        assertEquals("Alex left the game", leftAuthor.getName());
         assertEquals(0xED4245, leftColor.getRGB() & 0xFFFFFF);
         assertEquals("Online [2/12]", online.getTitle());
         assertEquals("Ada\nGrace", onlineDescription);
@@ -462,7 +462,7 @@ final class CommonCoreTest {
         assertEquals("Offline [0/12]", offline.getTitle());
         assertEquals("Server stopped", offline.getDescription());
         assertEquals(0xED4245, offlineColor.getRGB() & 0xFFFFFF);
-        assertEquals("Spunky11791", java.util.Objects.requireNonNull(item.getAuthor()).getName());
+        assertEquals("Alex", java.util.Objects.requireNonNull(item.getAuthor()).getName());
         assertEquals("Vaulterite Shatterer • Unique", item.getTitle());
         assertNull(item.getDescription());
         assertEquals(0xFF55FF, java.util.Objects.requireNonNull(item.getColor()).getRGB() & 0xFFFFFF);
@@ -529,9 +529,9 @@ final class CommonCoreTest {
         java.util.UUID playerId = java.util.UUID.fromString("12345678-1234-5678-9abc-def012345678");
 
         assertEquals("https://mc-heads.net/avatar/12345678123456789abcdef012345678/64",
-            MojangAvatarCache.resolve(playerId, "Spunky11791").join());
-        assertEquals("https://mc-heads.net/avatar/Spunky11791/64",
-            MojangAvatarCache.resolve(null, "Spunky11791").join());
+            MojangAvatarCache.resolve(playerId, "Alex").join());
+        assertEquals("https://mc-heads.net/avatar/Alex/64",
+            MojangAvatarCache.resolve(null, "Alex").join());
         assertNull(MojangAvatarCache.resolve(null, "bad username").join());
     }
 
@@ -574,7 +574,7 @@ final class CommonCoreTest {
     @Test
     void bracketLabelRefusesAmbiguousDifferentItems() {
         List<ItemCard> cards = ItemLinkResolver.resolve(List.of(),
-            List.of("<Mythic Spunky11791 the Blessed> [Vaulterite Shatterer]", "[Vaulterite Shatterer]"),
+            List.of("<Mythic Alex the Blessed> [Vaulterite Shatterer]", "[Vaulterite Shatterer]"),
             List.of(candidate("OffHand", "Vaulterite Shatterer"), candidate("Slot", "Vaulterite Shatterer")),
             List.of());
 
@@ -732,10 +732,10 @@ final class CommonCoreTest {
         ItemCard card = new ItemCard("Vaulterite Shatterer", "the_vault:pickaxe", 1, "Mythic", 0xFFFF55,
             List.of(), "Level: 50", "\u001b[1;37mLevel: 50\u001b[0m");
 
-        var payload = cardPayload("Spunky11791", "https://mc-heads.net/avatar/Spunky11791/64", card);
+        var payload = cardPayload("Alex", "https://mc-heads.net/avatar/Alex/64", card);
         var embed = payload.getEmbeds().get(0);
 
-        assertEquals("Spunky11791", java.util.Objects.requireNonNull(embed.getAuthor()).getName());
+        assertEquals("Alex", java.util.Objects.requireNonNull(embed.getAuthor()).getName());
         assertEquals("Vaulterite Shatterer • Mythic", embed.getTitle());
         assertNull(embed.getDescription());
         assertEquals(0xFFFF55, java.util.Objects.requireNonNull(embed.getColor()).getRGB() & 0xFFFFFF);
@@ -820,9 +820,9 @@ final class CommonCoreTest {
 
     @Test
     void playerNamesKeepRankPrefixAndSuffixAndStripFormatting() {
-        assertEquals("Mythic Spunky11791 the Blessed",
-            PlayerNames.display("\u00a76Mythic \u00a7bSpunky11791\u00a7r the\nBlessed", "Spunky11791"));
-        assertEquals("Spunky11791", PlayerNames.display("  \u00a7r ", "Spunky11791"));
+        assertEquals("Mythic Alex the Blessed",
+            PlayerNames.display("\u00a76Mythic \u00a7bAlex\u00a7r the\nBlessed", "Alex"));
+        assertEquals("Alex", PlayerNames.display("  \u00a7r ", "Alex"));
         assertEquals("Player", PlayerNames.display(null, null));
         assertEquals(80, PlayerNames.display("x".repeat(200), "p").length());
     }

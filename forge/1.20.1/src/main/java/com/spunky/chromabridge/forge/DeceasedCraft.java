@@ -65,11 +65,11 @@ import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.loading.FMLPaths;
 
 /**
- * Dedicated-server-safe tooltip, Shift-expanded stat, and rarity pipeline for DeceasedCraft (Forge 1.20.1).
+ * Server-safe tooltip, Shift-expanded stat, and rarity extractors for DeceasedCraft (Forge 1.20.1).
  *
- * <p>Strictly isolated behind {@link #isActive()} and per-mod {@code ModList.get().isLoaded(...)} guards with
- * {@link Throwable} isolation (rethrowing {@link VirtualMachineError}), leaving BMC4 and vanilla {@code forge/1.20.1}
- * behavior completely untouched when DeceasedCraft mods are absent.
+ * <p>Only runs when {@link #isActive()} is true and guards each mod lookup behind {@code ModList.isLoaded} with
+ * {@link Throwable} isolation (rethrowing {@link VirtualMachineError}) so standard Forge 1.20.1 and BMC4 servers
+ * stay unaffected.
  */
 final class DeceasedCraft {
     record RarityResult(String name, int rgb) { }
@@ -119,8 +119,8 @@ final class DeceasedCraft {
     }
 
     /**
-     * Returns true only when DeceasedCraft-distinctive mods are present so BMC4 and standard Forge 1.20.1 servers
-     * execute their existing pipeline byte-for-byte unchanged.
+     * Returns true only when DeceasedCraft mods are loaded so BMC4 and standard Forge 1.20.1 servers use their
+     * default inspection pipeline unchanged.
      */
     static boolean isActive() {
         return loaded("tacz") || loaded("attributeslib") || loaded("spacecatasb")
@@ -400,7 +400,7 @@ final class DeceasedCraft {
 
         boolean isTaczGun = isTaczGun(stack);
 
-        // Stage 0: Mod-specific content & Shift-expanded descriptions (before attributes/markers)
+        // Mod-specific item descriptions and Shift-expanded details (inserted before attributes)
         runIsolated("tacz", () -> stage0TaczTooltips(stack, lines));
         runIsolated("lrtactical", () -> stage0LrTacticalTooltips(stack, lines));
         runIsolated("spore", () -> insertBeforeAttributes(lines, sporeShiftTooltip(stack)));
@@ -409,37 +409,37 @@ final class DeceasedCraft {
         runIsolated("create", () -> insertBeforeAttributes(lines, createShiftTooltip(stack)));
         runIsolatedAny(() -> stage0EnchantmentsAndStandardData(stack, lines, fallbackUsed, isTaczGun));
 
-        // Stage 1: ApothicAttributes in-place replacement (or vanilla fallback when AttributesLib absent)
+        // ApothicAttributes in-place replacement (or vanilla attribute fallback when AttributesLib is absent)
         if (loaded("attributeslib")) {
             runIsolated("attributeslib", () -> stage1ApothicAttributesInPlace(stack, player, lines, fallbackUsed));
         } else if (fallbackUsed) {
             runIsolatedAny(() -> stage1FallbackVanillaAttributes(stack, lines));
         }
 
-        // Stage 2: Better Combat & Legendary Survival Overhaul
+        // Better Combat weapon traits and Legendary Survival Overhaul medical/temperature lines
         runIsolated("bettercombat", () -> stage2BetterCombatInPlace(stack, lines));
         runIsolated("legendarysurvivaloverhaul", () -> stage2LegendarySurvivalOverhaul(stack, lines));
 
-        // Stage 3: Curios (Slot: at index 1 + When worn as: at bottom) & The Hordes
+        // Curios (Slot: header + When worn as: modifiers) and The Hordes infection cures
         runIsolated("curios", () -> stage3CuriosInPlace(stack, player, lines));
         runIsolated("hordes", () -> stage3HordesTooltip(stack, lines));
 
-        // Stage 4: Armor Set Bonuses (spacecatasb + dcsharp gun name expansion)
+        // Armor Set Bonuses (spacecatasb + dcsharp gun name expansion)
         runIsolated("spacecatasb", () -> stage4ArmorSetBonuses(stack, player, lines));
 
-        // Stage 5: Item Scrapper, Hazardous, & Clean Tooltips / Durability footer
+        // Item Scrapper, Hazardous, and Clean Tooltips / Durability footer
         runIsolated("item_scrapper", () -> stage5ItemScrapper(stack, player, lines));
         runIsolated("hazardous", () -> stage5Hazardous(stack, player, lines));
         if (loaded("clean_tooltips") || loaded("durabilitytooltip")) {
             runIsolatedAny(() -> stage5DurabilityFooter(stack, lines));
         }
 
-        // Stage 6: Final cleanup (markers, Shift/keybind hints, PUA glyphs, duplicate blank lines)
+        // Strip markers, Shift/keybind prompts, private-use font glyphs, and duplicate blank lines
         return cleanupLines(lines);
     }
 
     // -------------------------------------------------------------------------
-    // Stage 0: TaCZ (Guns + Option A Fire Mode/RPM/Attachments, Attachments, Ammo, Boxes, Storage)
+    // TaCZ (guns, attachments, ammo, boxes, storage)
     // -------------------------------------------------------------------------
 
     private static boolean isTaczGun(ItemStack stack) {
@@ -644,7 +644,7 @@ final class DeceasedCraft {
             }
         }
 
-        // 6. Option A: Fire Mode, RPM, and Installed Attachments (replaces stripped "<<< Press [Z] ... >>>" prompt)
+        // Fire mode, RPM, and installed attachments (replaces the client-only "[Z] for Attachments" hint)
         Object fireMode = iGun.getMethod("getFireMode", ItemStack.class).invoke(item, stack);
         String fireModeStr = fireMode == null ? "" : formatFireMode(String.valueOf(fireMode));
         int rpm = 0;
@@ -1050,7 +1050,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 0: LesRaisins Tactical (lrtactical)
+    // LesRaisins Tactical (lrtactical)
     // -------------------------------------------------------------------------
 
     private static Object resolveLrTacticalIndex(ItemStack stack) {
@@ -1122,7 +1122,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 0: Spore, Nameless Trinkets, Protection Pixel, Create, Enchantments
+    // Spore, Nameless Trinkets, Protection Pixel, Create, Enchantments
     // -------------------------------------------------------------------------
 
     private static List<List<TooltipText.Segment>> sporeShiftTooltip(ItemStack stack) {
@@ -1429,7 +1429,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 1: ApothicAttributes (1.20.1) in-place replacement
+    // ApothicAttributes (1.20.1) in-place replacement
     // -------------------------------------------------------------------------
 
     private static void stage1ApothicAttributesInPlace(
@@ -1738,7 +1738,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 2: Better Combat & Legendary Survival Overhaul
+    // Better Combat & Legendary Survival Overhaul
     // -------------------------------------------------------------------------
 
     private static void stage2BetterCombatInPlace(ItemStack stack, List<List<TooltipText.Segment>> lines) {
@@ -1889,7 +1889,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 3: Curios (1.20.1 CuriosApi 5.x) & The Hordes
+    // Curios (1.20.1 CuriosApi 5.x) & The Hordes
     // -------------------------------------------------------------------------
 
     private static void stage3CuriosInPlace(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
@@ -2013,7 +2013,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 4: Armor Set Bonuses (spacecatasb + dcsharp gun name expansion)
+    // Armor Set Bonuses (spacecatasb + dcsharp gun name expansion)
     // -------------------------------------------------------------------------
 
     private static void stage4ArmorSetBonuses(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
@@ -2253,7 +2253,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 5: Item Scrapper, Hazardous, & Clean Tooltips / Durability Footer
+    // Item Scrapper, Hazardous, & Clean Tooltips / Durability footer
     // -------------------------------------------------------------------------
 
     private static void stage5ItemScrapper(ItemStack stack, Player player, List<List<TooltipText.Segment>> lines) {
@@ -2343,7 +2343,7 @@ final class DeceasedCraft {
     }
 
     // -------------------------------------------------------------------------
-    // Stage 6: Cleanup (markers, Shift/keybind hints, PUA glyphs, blanks)
+    // Cleanup (markers, Shift/keybind hints, private-use glyphs, blanks)
     // -------------------------------------------------------------------------
 
     static List<List<TooltipText.Segment>> cleanupLines(List<List<TooltipText.Segment>> lines) {

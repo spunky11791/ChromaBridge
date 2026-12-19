@@ -4,30 +4,30 @@ Thanks for helping improve ChromaBridge! This project is licensed under the **MI
 
 ## Project Layout
 
-* `common/` — Pure-Java core logic (`DiscordRelay`, `BridgeConfigStore`, `TooltipText`, `TooltipMerge`, `DeepItemData`, `PerceptualAnsiColors`, `ItemDumpFormatter`). **No Minecraft imports and no reflection** are allowed here (enforced by `CommonCoreTest`).
-* `forge/1.18.2/`, `forge/1.20.1/` — Forge loader entrypoints, inventory/hotkey hooks, and native tooltip inspection (`NativeChat`, `ItemInspector`, mod adapters).
-* `neoforge/1.21.1/` — NeoForge `1.21.1` loader entrypoint and `DataComponents`-based inspection.
-* `fabric/1.20.1/`, `fabric/1.21.1/`, `fabric/26.4/` — Fabric loader entrypoints and `DataComponents` / NBT inspection.
+- `common/` — Pure-Java core (`DiscordRelay`, `DiscordStatusPins`, `BridgeConfigStore`, `PublicChatFilter`, `TooltipText`, `TooltipMerge`, `DeepItemData`, `ModComponentFormatters`, `PerceptualAnsiColors`, `ItemDumpFormatter`). **No Minecraft imports or reflection** are allowed here (`CommonCoreTest` enforces this).
+- `forge/1.18.2/`, `forge/1.20.1/` — Forge entrypoints, commands, chat/hotkey hooks, and server-side item inspection (`NativeChat`, `ItemInspector`, modpack adapters).
+- `neoforge/1.21.1/` — NeoForge `1.21.1` entrypoint and `DataComponents`-based inspection.
+- `fabric/1.20.1/`, `fabric/1.21.1/`, `fabric/26.4/` — Fabric entrypoints and NBT / `DataComponents` inspection.
 
 ## Adding Mod Compatibility
 
-1. **Inspect the item on a dedicated server:** Hold the modded item in-game (with operator permissions) and run `/chromabridge itemdump raw` to write its complete NBT or `DataComponents` payload to `logs/chromabridge-itemdump-<item>-<timestamp>.txt`.
-2. **Keep `common` pure Java:** Put reusable text, rarity, or NBT/component parsing helpers in `common/` and cover them with fast JUnit tests in `common/src/test/java/com/spunky/chromabridge/CommonCoreTest.java`.
-3. **Keep loader hooks server-safe:** Dedicated servers do not load client classes (`Screen`, `Minecraft`, `LocalPlayer`). Guard optional mod reflection or API calls so missing mods or client-only tooltip methods never crash the server.
-4. **Opt-in palette snapping:** `PerceptualAnsiColors` maps dark grays and custom RGBs to Discord's 8-color ANSI palette. Call it from loader wrappers only where desired (for example, `forge/1.18.2` intentionally preserves exact custom RGB values for Vault Hunters).
+1. **Inspect the item on a dedicated server:** Hold the item with operator permissions and run `/chromabridge itemdump raw` to write its full NBT or `DataComponents` payload to `logs/chromabridge-itemdump-<item>-<timestamp>.txt`.
+2. **Keep `common/` pure Java:** Put reusable text, rarity, or component/NBT formatters in `common/` (`ModComponentFormatters.java`, `ItemRarity.java`, etc.) and add unit tests in `common/src/test/java/com/spunky/chromabridge/CommonCoreTest.java`.
+3. **Keep loader hooks server-safe:** Dedicated servers do not load client classes (`Screen`, `Minecraft`, `LocalPlayer`). Guard optional mod APIs and reflection with `ModList`/`FabricLoader` checks and `Throwable` isolation (rethrowing `VirtualMachineError`) so missing mods or client-only tooltip code never crashes the server.
+4. **Opt-in ANSI palette mapping:** `PerceptualAnsiColors` maps custom RGBs to Discord's 8-color ANSI palette. Enable it per loader only where desired (`forge/1.18.2` intentionally keeps exact custom RGB values for Vault Hunters).
 
 ## Building & Testing
 
 ```bash
-# Run fast pure-Java tests
+# Run pure-Java unit tests
 ./gradlew :common:test
 
-# Build all 6 loader JARs
-./gradlew build
+# Clean and build all 6 loader JARs
+./gradlew clean build
 ```
 
 ## Pull Request Checklist
 
-* `./gradlew build` passes cleanly across `common` and all six loader subprojects.
-* Any new `common` helper includes a unit test in `CommonCoreTest.java`.
-* No server tokens, webhook URLs, or `run/` world/config files are included in the diff.
+- `./gradlew :common:test` and `./gradlew build` pass cleanly across `common` and all six loader subprojects.
+- Any new `common/` helper includes unit tests in `CommonCoreTest.java` (or `PublicChatFilterTest.java`).
+- No Discord bot tokens, channel IDs, webhook URLs, personal paths, or `run/`/`logs/`/`config/` artifacts are included in the diff.

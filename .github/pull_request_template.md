@@ -6,6 +6,7 @@
 - [ ] Forge `1.20.1`
 - [ ] Fabric `1.20.1`
 - [ ] Fabric `1.21.1`
+- [ ] Fabric `26.4`
 - [ ] NeoForge `1.21.1`
 - [ ] Other (specify version/loader):
 
