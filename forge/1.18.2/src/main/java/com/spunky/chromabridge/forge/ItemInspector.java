@@ -232,7 +232,9 @@ final class ItemInspector {
             }
             if (nextIsModifierValue && !stripped.isEmpty()) {
                 nextIsModifierValue = false;
-                result.add(List.of(new TooltipText.Segment(" " + stripped, 0xFF55FF)));
+                int rgb = line.stream().mapToInt(TooltipText.Segment::rgb)
+                    .filter(color -> color >= 0).findFirst().orElse(0xFF55FF);
+                result.add(List.of(new TooltipText.Segment(" " + stripped, rgb)));
                 continue;
             }
             result.add(line);

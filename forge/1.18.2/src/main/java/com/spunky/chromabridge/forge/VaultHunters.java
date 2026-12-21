@@ -542,29 +542,76 @@ final class VaultHunters {
             List<Component> lines = new ArrayList<>();
             Object series = api.companionItem().getMethod("getPetSeries", ItemStack.class).invoke(null, stack);
             if (series != null) {
+                String seriesText = title(String.valueOf(series));
+                String petName = companionPetName(stack);
+                if (!petName.isEmpty()) {
+                    seriesText += " (" + petName + ")";
+                }
                 lines.add(new net.minecraft.network.chat.TextComponent("Series: ")
                     .withStyle(style -> style.withColor(0xAAAAAA))
-                    .append(new net.minecraft.network.chat.TextComponent(title(String.valueOf(series)))
+                    .append(new net.minecraft.network.chat.TextComponent(seriesText)
                         .withStyle(style -> style.withColor(0x5555FF))));
             }
             Object temporal = optionalValue(api.companionItem()
                 .getMethod("getTemporalModifier", ItemStack.class).invoke(null, stack));
             if (temporal != null) {
-                String path = String.valueOf(temporal);
-                int separator = path.indexOf(':');
-                if (separator >= 0) {
-                    path = path.substring(separator + 1);
-                }
                 lines.add(new net.minecraft.network.chat.TextComponent("Temporal Modifier")
-                    .withStyle(style -> style.withColor(0x5555FF)));
-                lines.add(new net.minecraft.network.chat.TextComponent(" " + title(path.replace('_', ' ')))
-                    .withStyle(style -> style.withColor(0xFF5555)));
+                    .withStyle(style -> style.withColor(0x55FFFF)));
+                addTemporalModifierLines(stack, temporal, lines);
             }
             return lines;
         } catch (ReflectiveOperationException | RuntimeException | LinkageError exception) {
             System.getLogger("ChromaBridge").log(System.Logger.Level.DEBUG, "Vault companion details unavailable");
             return List.of();
         }
+    }
+
+    private static String companionPetName(ItemStack stack) {
+        net.minecraft.nbt.CompoundTag tag = stack.getTag();
+        if (tag == null) {
+            return "";
+        }
+        String petName = tag.getString("PetName").strip();
+        if (!petName.isEmpty()) {
+            return petName;
+        }
+        String petType = tag.getString("PetType").strip();
+        return petType.isEmpty() ? "" : title(petType.replace('_', ' '));
+    }
+
+    private static void addTemporalModifierLines(ItemStack stack, Object temporalId, List<Component> lines) {
+        try {
+            ClassLoader loader = stack.getItem().getClass().getClassLoader();
+            Class<?> registryClass = Class.forName(
+                "iskallia.vault.core.vault.modifier.registry.VaultModifierRegistry", false, loader);
+            Object modifier = optionalValue(registryClass.getMethod("getOpt", temporalId.getClass())
+                .invoke(null, temporalId));
+            if (modifier != null) {
+                Object displayName = modifier.getClass().getMethod("getDisplayName").invoke(modifier);
+                Object displayColor = modifier.getClass().getMethod("getDisplayTextColor").invoke(modifier);
+                if (displayName instanceof String name && !name.isBlank()) {
+                    int rgb = displayColor instanceof TextColor color
+                        ? com.spunky.chromabridge.PerceptualAnsiColors.nearestVisibleRgb(color.getValue() & 0xFFFFFF)
+                        : 0xFF55FF;
+                    lines.add(new net.minecraft.network.chat.TextComponent(" " + name)
+                        .withStyle(style -> style.withColor(TextColor.fromRgb(rgb))));
+                }
+                Object rawDesc = modifier.getClass().getMethod("getDisplayDescription").invoke(modifier);
+                if (rawDesc instanceof String desc && !desc.isBlank()) {
+                    lines.add(new net.minecraft.network.chat.TextComponent(" " + desc)
+                        .withStyle(net.minecraft.ChatFormatting.DARK_GRAY));
+                }
+                return;
+            }
+        } catch (ReflectiveOperationException | RuntimeException | LinkageError ignored) {
+        }
+        String path = String.valueOf(temporalId);
+        int separator = path.indexOf(':');
+        if (separator >= 0) {
+            path = path.substring(separator + 1);
+        }
+        lines.add(new net.minecraft.network.chat.TextComponent(" " + title(path.replace('_', ' ')))
+            .withStyle(style -> style.withColor(0xFF55FF)));
     }
 
     static List<Component> charmPrefixTooltip(ItemStack stack) {
