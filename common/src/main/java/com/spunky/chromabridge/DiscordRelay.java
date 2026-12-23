@@ -983,9 +983,9 @@ public final class DiscordRelay implements AutoCloseable {
             List<String> tooltips = new ArrayList<>(ephemeralCardBlocks(card, 1800));
             int last = tooltips.size() - 1;
             tooltips.set(last, appendFooter(tooltips.get(last), footerNote, 1900));
-            event.reply(tooltips.get(0)).setEphemeral(true).queue(hook -> {
-                for (int index = 1; index < tooltips.size(); index++) {
-                    hook.sendMessage(tooltips.get(index)).setEphemeral(true).queue();
+            event.deferReply(true).queue(hook -> {
+                for (String tooltip : tooltips) {
+                    hook.sendMessage(tooltip).setEphemeral(true).queue();
                 }
             });
         }

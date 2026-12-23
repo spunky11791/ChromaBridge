@@ -47,6 +47,12 @@ public final class PerceptualAnsiColors {
         if (chroma < 16.0 && source.lightness() < 28.0) {
             return VISIBLE_GRAY;
         }
+        int r = (color >> 16) & 0xFF;
+        int g = (color >> 8) & 0xFF;
+        int b = color & 0xFF;
+        if (chroma >= 16.0 && g > r + 12 && g > b + 20) {
+            return 0x55FF55;
+        }
         int nearest = VISIBLE_GRAY;
         double nearestDistance = Double.POSITIVE_INFINITY;
         for (int i = 0; i < PALETTE.length; i++) {

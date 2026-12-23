@@ -27,17 +27,24 @@ final class ItemInspector {
         List<List<TooltipText.Segment>> lines = new ArrayList<>();
         boolean tooltipFallbackUsed = false;
         boolean cardItem = vaultItem && VaultHunters.isCardItem(stack);
+        boolean cardDeckItem = vaultItem && VaultHunters.isCardDeck(stack);
+        boolean deckSocketItem = vaultItem && VaultHunters.isDeckSocketItem(stack);
+        boolean companionRelicItem = vaultItem && VaultHunters.isCompanionRelic(stack);
+        boolean crystalItem = vaultItem && VaultHunters.isVaultCrystal(stack);
         boolean etchingItem = vaultItem && VaultHunters.isEtchingItem(stack);
+        boolean specializedVaultItem = cardItem || cardDeckItem || deckSocketItem || companionRelicItem || crystalItem;
         List<Component> etchingLines = etchingItem ? VaultHunters.etchingTooltip(stack) : List.of();
-        List<Component> cardLines = cardItem ? VaultHunters.cardTooltip(stack) : List.of();
-        List<Component> vaultLines = etchingItem || cardItem ? List.of() : VaultHunters.gearTooltip(stack, player);
+        List<Component> vaultLines = (specializedVaultItem || etchingItem) ? List.of() : VaultHunters.gearTooltip(stack, player);
         if (cardItem) {
-            for (Component line : cardLines) {
-                lines.addAll(NativeChat.segments(line));
-            }
-            if (lines.isEmpty()) {
-                lines = NativeChat.segments(name);
-            }
+            appendSpecializedTooltip(lines, stack, VaultHunters.cardTooltip(stack, player));
+        } else if (cardDeckItem) {
+            appendSpecializedTooltip(lines, stack, VaultHunters.cardDeckTooltip(stack, player));
+        } else if (deckSocketItem) {
+            appendSpecializedTooltip(lines, stack, VaultHunters.deckSocketTooltip(stack));
+        } else if (companionRelicItem) {
+            appendSpecializedTooltip(lines, stack, VaultHunters.companionRelicTooltip(stack));
+        } else if (crystalItem) {
+            appendSpecializedTooltip(lines, stack, VaultHunters.crystalTooltip(stack, player));
         } else if (etchingItem) {
             for (Component line : etchingLines) {
                 lines.addAll(NativeChat.segments(line));
@@ -61,8 +68,9 @@ final class ItemInspector {
         }
 
         boolean dawnCraftActive = !vaultItem && DawnCraft.isActive();
+        boolean specialized = specializedVaultItem || etchingItem;
         ArrayList<List<TooltipText.Segment>> extra = new ArrayList<>();
-        if (vaultItem && !cardItem) {
+        if (vaultItem && !specialized) {
             for (Component line : VaultHunters.pouchTooltip(stack)) {
                 extra.addAll(NativeChat.segments(line));
             }
@@ -81,7 +89,7 @@ final class ItemInspector {
                 extra.addAll(NativeChat.segments(line));
             }
         }
-        if (!dawnCraftActive) {
+        if (!dawnCraftActive && !specialized) {
             lines = TooltipMerge.merge(lines, extra);
         }
         if (vaultItem) {
@@ -102,9 +110,6 @@ final class ItemInspector {
                     throw vme;
                 }
             }
-        }
-        if (vaultItem && VaultHunters.isCardDeck(stack)) {
-            lines = throughDurabilityReduction(lines);
         }
         lines = highlightZeroCraftingPotential(lines);
 
@@ -137,7 +142,7 @@ final class ItemInspector {
             : (customNameRgb == null ? resolvedRarity
                 : new ItemRarity.Result(resolvedRarity.name(), customNameRgb));
         int rarityRgb = modRarityRgb != null ? modRarityRgb : resolvedRarity.rgb();
-        if (!cardItem && !dawnCraftActive) {
+        if (!specializedVaultItem && !dawnCraftActive) {
             if (VaultHunters.isVaultCharm(stack)
                 && lines.stream().noneMatch(line -> TooltipText.plain(List.of(line)).strip()
                     .toLowerCase(Locale.ROOT).startsWith("crafting potential"))) {
@@ -166,7 +171,7 @@ final class ItemInspector {
                     lines = TooltipMerge.merge(lines, enchantments);
                 }
             }
-            if (!cardItem && !etchingItem) {
+            if (!specializedVaultItem && !etchingItem) {
                 List<List<TooltipText.Segment>> attributes = List.of();
                 try {
                     attributes = NativeChat.attributeLines(stack, player);
@@ -211,7 +216,12 @@ final class ItemInspector {
                 List<TooltipText.Segment> styled = new ArrayList<>();
                 styled.add(new TooltipText.Segment("Series: ", 0xFFFFFF));
                 if (!value.isEmpty()) {
-                    styled.add(new TooltipText.Segment(value, 0x5555FF));
+                    int rgb = line.stream()
+                        .filter(segment -> !segment.text().strip().equalsIgnoreCase("series:"))
+                        .mapToInt(TooltipText.Segment::rgb)
+                        .filter(color -> color >= 0)
+                        .findFirst().orElse(0xB0C0FA);
+                    styled.add(new TooltipText.Segment(value, rgb));
                 }
                 result.add(List.copyOf(styled));
                 continue;
@@ -221,7 +231,12 @@ final class ItemInspector {
                 String value = stripped.substring("temporal modifier:".length()).strip();
                 result.add(List.of(new TooltipText.Segment("Temporal Modifier", 0x55FFFF)));
                 if (!value.isEmpty()) {
-                    result.add(List.of(new TooltipText.Segment(" " + value, 0xFF55FF)));
+                    int rgb = line.stream()
+                        .filter(segment -> !segment.text().strip().equalsIgnoreCase("temporal modifier:"))
+                        .mapToInt(TooltipText.Segment::rgb)
+                        .filter(color -> color >= 0)
+                        .findFirst().orElse(0xFF55FF);
+                    result.add(List.of(new TooltipText.Segment(" " + value, rgb)));
                 }
                 continue;
             }
@@ -307,6 +322,20 @@ final class ItemInspector {
             return List.copyOf(result);
         }
         return lines;
+    }
+
+    private static void appendSpecializedTooltip(
+        List<List<TooltipText.Segment>> target, ItemStack stack, List<Component> body
+    ) {
+        target.addAll(NativeChat.segments(NativeChat.styledHoverName(stack)));
+        for (Component line : body) {
+            if (line != null) {
+                target.addAll(NativeChat.segments(line));
+            }
+        }
+        if (target.isEmpty()) {
+            target.addAll(NativeChat.segments(name(stack)));
+        }
     }
 
     private static List<List<TooltipText.Segment>> stripClientShiftPrompts(
